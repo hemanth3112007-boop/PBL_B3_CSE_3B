@@ -1,6 +1,8 @@
 package com.skillloop.auth;
 
 import com.skillloop.config.JwtTokenProvider;
+import com.skillloop.training.Trainee;
+import com.skillloop.training.TraineeRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,11 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final TraineeRepository traineeRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtTokenProvider tokenProvider) {
+    public AuthService(
+            UserRepository userRepository,
+            TraineeRepository traineeRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider tokenProvider) {
         this.userRepository = userRepository;
+        this.traineeRepository = traineeRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
     }
@@ -40,6 +48,19 @@ public class AuthService {
         );
 
         User saved = userRepository.save(user);
+
+        // Automatically create a fresh linked Trainee profile for self-registered users
+        if (traineeRepository.findByEmail(saved.getEmail()).isEmpty()) {
+            String fullName = saved.getFullName() != null ? saved.getFullName().trim() : saved.getUsername();
+            String[] parts = fullName.split("\\s+", 2);
+            String firstName = parts[0];
+            String lastName = parts.length > 1 ? parts[1] : "";
+            String code = "TRN-2026-" + (1000 + saved.getId());
+            Trainee trainee = new Trainee(code, firstName, lastName, saved.getEmail(), "", "Bangalore Urban", "");
+            trainee.setUser(saved);
+            traineeRepository.save(trainee);
+        }
+
         String token = tokenProvider.generateToken(saved);
 
         return new AuthDtos.AuthResponse(
@@ -75,6 +96,19 @@ public class AuthService {
         );
 
         User saved = userRepository.save(user);
+
+        // Automatically create a fresh linked Trainee profile for self-registered users
+        if (traineeRepository.findByEmail(saved.getEmail()).isEmpty()) {
+            String fullName = saved.getFullName() != null ? saved.getFullName().trim() : saved.getUsername();
+            String[] parts = fullName.split("\\s+", 2);
+            String firstName = parts[0];
+            String lastName = parts.length > 1 ? parts[1] : "";
+            String code = "TRN-2026-" + (1000 + saved.getId());
+            Trainee trainee = new Trainee(code, firstName, lastName, saved.getEmail(), "", "Bangalore Urban", "");
+            trainee.setUser(saved);
+            traineeRepository.save(trainee);
+        }
+
         String token = tokenProvider.generateToken(saved);
 
         return new AuthDtos.AuthResponse(

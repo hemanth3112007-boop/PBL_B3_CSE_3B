@@ -18,6 +18,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onLoginSuccess,
   onLogout,
 }) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,15 +34,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setLoading(true);
 
     try {
-      const loginRes = await AuthService.login({ username, password });
-      if (loginRes?.token) {
-        const profile = await AuthService.getProfile();
-        onLoginSuccess(profile);
+      if (mode === 'register') {
+        const regRes = await AuthService.register({ fullName, email, username, password });
+        if (regRes?.token) {
+          const profile = await AuthService.getProfile();
+          onLoginSuccess(profile);
+        } else {
+          setErrorMessage('Registration failed. Please check your details.');
+        }
       } else {
-        setErrorMessage('Authentication failed. Please verify credentials.');
+        const loginRes = await AuthService.login({ username, password });
+        if (loginRes?.token) {
+          const profile = await AuthService.getProfile();
+          onLoginSuccess(profile);
+        } else {
+          setErrorMessage('Authentication failed. Please verify credentials.');
+        }
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Login failed. Please check backend connection.');
+      setErrorMessage(err?.message || 'Authentication failed. Please check backend connection.');
     } finally {
       setLoading(false);
     }
@@ -111,9 +124,42 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <Shield className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-semibold text-base text-white">Sign In to SkillLoop</h3>
-                <p className="text-xs text-neutral-400">Access enterprise credentials and gap telemetry</p>
+                <h3 className="font-semibold text-base text-white">
+                  {mode === 'register' ? 'Create Your Trainee Account' : 'Sign In to SkillLoop'}
+                </h3>
+                <p className="text-xs text-neutral-400">
+                  {mode === 'register'
+                    ? 'Start fresh with a blank profile and upload your resume'
+                    : 'Access enterprise credentials and gap telemetry'}
+                </p>
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#181818] border border-white/10 mb-4 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setErrorMessage(null);
+                }}
+                className={`py-1.5 rounded-lg font-medium transition-colors ${
+                  mode === 'login' ? 'bg-sky-500 text-black' : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setErrorMessage(null);
+                }}
+                className={`py-1.5 rounded-lg font-medium transition-colors ${
+                  mode === 'register' ? 'bg-emerald-500 text-black' : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                New User (Register)
+              </button>
             </div>
 
             {errorMessage && (
@@ -123,10 +169,36 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {mode === 'register' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Hemanth V"
+                      className="w-full bg-[#181818] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-300 mb-1">Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="e.g. hemanth@example.com"
+                      className="w-full bg-[#181818] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                    />
+                  </div>
+                </>
+              )}
               <div>
-                <label className="block text-xs font-medium text-neutral-300 mb-1.5">
-                  Username or Email
+                <label className="block text-xs font-medium text-neutral-300 mb-1">
+                  {mode === 'register' ? 'Username' : 'Username or Email'}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
@@ -135,14 +207,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g. admin or dhanush"
+                    placeholder="e.g. hemanth"
                     className="w-full bg-[#181818] border border-white/10 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                <label className="block text-xs font-medium text-neutral-300 mb-1">
                   Password
                 </label>
                 <div className="relative">
@@ -150,9 +222,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   <input
                     type="password"
                     required
+                    minLength={mode === 'register' ? 6 : 1}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter account password"
+                    placeholder={mode === 'register' ? 'Minimum 6 characters' : 'Enter account password'}
                     className="w-full bg-[#181818] border border-white/10 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
                   />
                 </div>
@@ -163,7 +236,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 disabled={loading}
                 className="w-full py-2.5 rounded-xl font-medium bg-sky-500 hover:bg-sky-400 text-black transition-colors disabled:opacity-50 text-sm shadow-md shadow-sky-500/20"
               >
-                {loading ? 'Authenticating...' : 'Sign In'}
+                {loading
+                  ? mode === 'register'
+                    ? 'Creating Fresh Account...'
+                    : 'Authenticating...'
+                  : mode === 'register'
+                  ? 'Create Blank Profile & Sign In'
+                  : 'Sign In'}
               </button>
             </form>
 

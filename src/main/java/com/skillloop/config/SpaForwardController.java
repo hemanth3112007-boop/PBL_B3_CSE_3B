@@ -12,7 +12,12 @@ public class SpaForwardController {
         "/portfolio",
         "/gap-engine",
         "/sheet-tracker",
-        "/jd-matcher"
+        "/jd-matcher",
+        "/resume-checker",
+        "/outcomes-tracker",
+        "/analytics-hub",
+        "/trainee-hub",
+        "/admin-hub"
     })
     public String forwardSpaRoutes() {
         return "forward:/index.html";

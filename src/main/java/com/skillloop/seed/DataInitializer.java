@@ -40,6 +40,7 @@ public class DataInitializer implements CommandLineRunner {
     private final EmploymentFollowUpRepository followUpRepository;
     private final EmploymentVerificationRepository verificationRepository;
     private final CourseRecommendationRepository recommendationRepository;
+    private final ResumeRecordRepository resumeRecordRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${skillloop.seed.enabled:true}")
@@ -61,6 +62,7 @@ public class DataInitializer implements CommandLineRunner {
             EmploymentFollowUpRepository followUpRepository,
             EmploymentVerificationRepository verificationRepository,
             CourseRecommendationRepository recommendationRepository,
+            ResumeRecordRepository resumeRecordRepository,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -77,6 +79,7 @@ public class DataInitializer implements CommandLineRunner {
         this.followUpRepository = followUpRepository;
         this.verificationRepository = verificationRepository;
         this.recommendationRepository = recommendationRepository;
+        this.resumeRecordRepository = resumeRecordRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -168,13 +171,21 @@ public class DataInitializer implements CommandLineRunner {
                 EmploymentEnums.SalaryBand.RANGE_15K_25K, "Analyzing operational metrics using Excel, SQL and basic Statistics.");
         job4.getRequiredSkills().addAll(Set.of(skExcel, skSql, skStats));
 
-        jobRequirementRepository.saveAll(List.of(job1, job2, job3, job4));
+        JobRequirement job5 = new JobRequirement("Cloud DevOps Engineer", "Infosys", "Cloud Infrastructure", "Bangalore",
+                EmploymentEnums.SalaryBand.ABOVE_40K, "Deploying containerized Java & Python microservices on AWS with Docker, Linux, and CI/CD.");
+        job5.getRequiredSkills().addAll(Set.of(skAws, skDocker, skGit, skPython));
 
-        // 7. Trainees (Realistic synthetic records)
+        JobRequirement job6 = new JobRequirement("Python Backend Developer", "Zoho", "SaaS", "Chennai",
+                EmploymentEnums.SalaryBand.RANGE_25K_40K, "Building scalable REST APIs using Python, SQL, PostgreSQL, Docker and Git.");
+        job6.getRequiredSkills().addAll(Set.of(skPython, skSql, skDocker, skGit));
+
+        jobRequirementRepository.saveAll(List.of(job1, job2, job3, job4, job5, job6));
+
+        // 7. Trainees (Realistic synthetic records: 105 trainees across districts & institutes)
         Trainee t1 = new Trainee("TRN-2026-001", "Dhanush", "CS", "dhanush@skillloop.ai", "9845012341", "Bangalore Urban", "Graduate B.Sc");
         t1.setUser(traineeUser);
 
-        List<Trainee> trainees = List.of(
+        List<Trainee> trainees = new ArrayList<>(List.of(
                 t1,
                 new Trainee("TRN-2026-002", "Pooja", "Patil", "pooja.patil@gmail.com", "9845012342", "Mysuru", "Diploma CS"),
                 new Trainee("TRN-2026-003", "Rohan", "Gowda", "rohan.gowda@gmail.com", "9845012343", "Ramanagara", "B.Com"),
@@ -185,27 +196,43 @@ public class DataInitializer implements CommandLineRunner {
                 new Trainee("TRN-2026-008", "Deepika", "Nair", "deepika.nair@gmail.com", "9845012348", "Bangalore Urban", "B.E Electronics"),
                 new Trainee("TRN-2026-009", "Manoj", "Reddy", "manoj.reddy@gmail.com", "9845012349", "Ramanagara", "Higher Secondary"),
                 new Trainee("TRN-2026-010", "Varun", "Teja", "varun.teja@gmail.com", "9845012350", "Bangalore Urban", "BCA")
-        );
+        ));
+
+        String[] firstNames = {"Aarav", "Bhavna", "Chetan", "Divya", "Esha", "Farhan", "Gauri", "Harish", "Isha", "Jatin", "Kavya", "Lokesh", "Meera", "Nikhil", "Ojas", "Pranav", "Ritika", "Siddharth", "Tanvi", "Uday"};
+        String[] lastNames = {"Sharma", "Verma", "Naik", "Shetty", "Desai", "Bhat", "Joshi", "Menon", "Iyer", "Rao"};
+        String[] districts = {"Bangalore Urban", "Mysuru", "Ramanagara", "Bangalore Rural", "Tumakuru", "Mandya"};
+        String[] quals = {"B.E CS", "BCA", "B.Sc Data Science", "Diploma CS", "B.Com", "MCA"};
+
+        for (int idx = 11; idx <= 105; idx++) {
+            String code = String.format("TRN-2026-%03d", idx);
+            String fn = firstNames[idx % firstNames.length];
+            String ln = lastNames[(idx / 2) % lastNames.length];
+            String email = String.format("%s.%s.%d@synthetic.skillloop.ai", fn.toLowerCase(), ln.toLowerCase(), idx);
+            String phone = String.format("98450%05d", 12350 + idx);
+            String dist = districts[idx % districts.length];
+            String qual = quals[idx % quals.length];
+            trainees.add(new Trainee(code, fn, ln, email, phone, dist, qual));
+        }
         traineeRepository.saveAll(trainees);
 
         // 8. Enrollments, Assessments & Certifications
         for (int i = 0; i < trainees.size(); i++) {
             Trainee t = trainees.get(i);
-            Batch b = (i < 5) ? b1 : (i < 8) ? b2 : b3;
+            Batch b = (i % 4 == 0) ? b1 : (i % 4 == 1) ? b2 : (i % 4 == 2) ? b3 : b4;
             Enrollment e = new Enrollment(t, b, b.getStartDate(), Enrollment.EnrollmentStatus.COMPLETED);
             e.setCompletionDate(b.getEndDate());
-            e.setAttendancePercentage(85.0 + (i % 12));
-            e.setAssessmentScore(76.0 + (i % 20));
+            e.setAttendancePercentage(78.0 + (i % 20));
+            e.setAssessmentScore(68.0 + (i % 28));
             e.setCertificationIssued(true);
             e.setCertifiedAt(b.getEndDate().plusDays(2));
             Enrollment savedEnrollment = enrollmentRepository.save(e);
 
-            // Seed realistic assessments
-            Assessment a1 = new Assessment(savedEnrollment, "Mid-Term Technical Assessment", 42.0, 50.0, true, b.getStartDate().plusWeeks(6));
-            Assessment a2 = new Assessment(savedEnrollment, "Final Capstone Practical Evaluation", 45.0, 50.0, true, b.getEndDate().minusDays(3));
-            assessmentRepository.saveAll(List.of(a1, a2));
+            if (i < 15) {
+                Assessment a1 = new Assessment(savedEnrollment, "Mid-Term Technical Assessment", 42.0, 50.0, true, b.getStartDate().plusWeeks(6));
+                Assessment a2 = new Assessment(savedEnrollment, "Final Capstone Practical Evaluation", 45.0, 50.0, true, b.getEndDate().minusDays(3));
+                assessmentRepository.saveAll(List.of(a1, a2));
+            }
 
-            // Seed certification
             String certNum = String.format("CERT-2026-%s-%03d", b.getCourse().getCourseCode(), i + 1);
             Certification cert = new Certification(
                     savedEnrollment,
@@ -280,6 +307,47 @@ public class DataInitializer implements CommandLineRunner {
                 "Actively Seeking Software Roles", null, EmploymentEnums.EmploymentType.NOT_APPLICABLE, EmploymentEnums.SalaryBand.UNDISCLOSED, null);
         outcomeRepository.save(o8);
 
+        // Additional synthetic outcomes for Trainees 11..105 (ensuring all 105 trainees have realistic distribution)
+        List<EmploymentOutcome> bulkOutcomes = new ArrayList<>();
+        Course[] allCourses = {c1, c2, c3, c4};
+        String[] employers = {"TCS", "Infosys", "Wipro", "Accenture", "Swiggy", "Zoho", "Capgemini", "Mu Sigma"};
+        String[] roles = {"Junior Data Analyst", "Software Engineer", "BI Developer", "Cloud Support Associate", "ML Operations Trainee"};
+        EmploymentEnums.SalaryBand[] bands = {
+                EmploymentEnums.SalaryBand.RANGE_15K_25K,
+                EmploymentEnums.SalaryBand.RANGE_25K_40K,
+                EmploymentEnums.SalaryBand.ABOVE_40K,
+                EmploymentEnums.SalaryBand.BELOW_15K
+        };
+        for (int i = 10; i < trainees.size(); i++) {
+            Trainee tr = trainees.get(i);
+            Course cr = allCourses[i % allCourses.length];
+            int mod = i % 10;
+            EmploymentEnums.EmploymentStatus st;
+            if (mod < 5) st = EmploymentEnums.EmploymentStatus.EMPLOYED;
+            else if (mod == 5) st = EmploymentEnums.EmploymentStatus.SELF_EMPLOYED;
+            else if (mod == 6) st = EmploymentEnums.EmploymentStatus.APPRENTICESHIP;
+            else if (mod == 7) st = EmploymentEnums.EmploymentStatus.FURTHER_EDUCATION;
+            else if (mod == 8) st = EmploymentEnums.EmploymentStatus.UNEMPLOYED;
+            else st = EmploymentEnums.EmploymentStatus.OUTCOME_UNKNOWN;
+
+            boolean hasJob = st == EmploymentEnums.EmploymentStatus.EMPLOYED || st == EmploymentEnums.EmploymentStatus.APPRENTICESHIP;
+            EmploymentOutcome eo = new EmploymentOutcome(
+                    tr,
+                    cr,
+                    st,
+                    hasJob ? roles[i % roles.length] : (st == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED ? "Freelance Consultant" : null),
+                    hasJob ? employers[i % employers.length] : (st == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED ? "Independent" : null),
+                    hasJob ? EmploymentEnums.EmploymentType.FULL_TIME : EmploymentEnums.EmploymentType.NOT_APPLICABLE,
+                    hasJob ? bands[i % bands.length] : EmploymentEnums.SalaryBand.UNDISCLOSED,
+                    hasJob ? LocalDate.of(2026, 5 + (i % 4), 1 + (i % 25)) : null
+            );
+            eo.setVerificationStatus(i % 3 == 0 ? EmploymentEnums.VerificationStatus.VERIFIED : EmploymentEnums.VerificationStatus.PENDING_REVIEW);
+            eo.setVerificationSource(i % 2 == 0 ? EmploymentEnums.VerificationSource.EMPLOYER_CONFIRMED : EmploymentEnums.VerificationSource.SELF_REPORTED);
+            eo.setDataQualityLabel(i % 3 == 0 ? EmploymentEnums.DataQualityLabel.HIGH_CONFIDENCE : EmploymentEnums.DataQualityLabel.MEDIUM_CONFIDENCE);
+            bulkOutcomes.add(eo);
+        }
+        outcomeRepository.saveAll(bulkOutcomes);
+
         // 10. Longitudinal Follow-ups (3, 6, 12 months)
         EmploymentFollowUp fu1 = new EmploymentFollowUp(trainees.get(0), o1, EmploymentEnums.FollowUpMilestone.MONTH_3, LocalDate.of(2026, 7, 10), EmploymentEnums.FollowUpChannel.WHATSAPP);
         fu1.setResponseStatus(EmploymentEnums.FollowUpResponseStatus.RESPONDED);
@@ -307,6 +375,39 @@ public class DataInitializer implements CommandLineRunner {
 
         followUpRepository.saveAll(List.of(fu1, fu2, fu3, fuUnknown));
 
+        // Additional presentation follow-ups across 3, 6, and 12 months
+        List<EmploymentFollowUp> extraFollowUps = new ArrayList<>();
+        EmploymentEnums.FollowUpMilestone[] milestones = {
+                EmploymentEnums.FollowUpMilestone.MONTH_3,
+                EmploymentEnums.FollowUpMilestone.MONTH_6,
+                EmploymentEnums.FollowUpMilestone.MONTH_12
+        };
+        EmploymentEnums.FollowUpChannel[] channels = {
+                EmploymentEnums.FollowUpChannel.WHATSAPP,
+                EmploymentEnums.FollowUpChannel.SMS,
+                EmploymentEnums.FollowUpChannel.WEB
+        };
+        for (int i = 0; i < Math.min(30, bulkOutcomes.size()); i++) {
+            EmploymentOutcome eo = bulkOutcomes.get(i);
+            EmploymentEnums.FollowUpMilestone ms = milestones[i % 3];
+            EmploymentFollowUp fu = new EmploymentFollowUp(eo.getTrainee(), eo, ms, LocalDate.of(2026, 7 + (i % 4), 1 + (i % 20)), channels[i % 3]);
+            if (i % 5 == 4) {
+                fu.setResponseStatus(EmploymentEnums.FollowUpResponseStatus.NO_RESPONSE);
+                fu.setReportedStatus(EmploymentEnums.EmploymentStatus.OUTCOME_UNKNOWN);
+            } else if (i % 4 == 3) {
+                fu.setResponseStatus(EmploymentEnums.FollowUpResponseStatus.PENDING);
+            } else {
+                fu.setResponseStatus(EmploymentEnums.FollowUpResponseStatus.RESPONDED);
+                fu.setReportedStatus(eo.getStatus());
+                fu.setRetentionStatus(i % 3 == 0 ? EmploymentEnums.RetentionStatus.PROMOTED : EmploymentEnums.RetentionStatus.STILL_EMPLOYED);
+                fu.setCurrentJobRole(eo.getJobRole());
+                fu.setCurrentOrganization(eo.getOrganization());
+                fu.setCurrentSalaryBand(eo.getSalaryBand());
+            }
+            extraFollowUps.add(fu);
+        }
+        followUpRepository.saveAll(extraFollowUps);
+
         // 11. Employment Verifications
         EmploymentVerification v1 = new EmploymentVerification(o1, EmploymentEnums.VerificationSource.EMPLOYER_CONFIRMED,
                 EmploymentEnums.VerificationStatus.VERIFIED, "OFFER_LETTER_AND_HR_EMAIL", "Harshit Agarwalla");
@@ -325,6 +426,27 @@ public class DataInitializer implements CommandLineRunner {
         vConflict.setDataQualityLabel(EmploymentEnums.DataQualityLabel.CONFLICT_FLAGGED);
         vConflict.setConfidenceScore(0.15);
         verificationRepository.save(vConflict);
+
+        // Additional presentation verification records
+        List<EmploymentVerification> extraVerifs = new ArrayList<>();
+        for (int i = 0; i < Math.min(18, bulkOutcomes.size()); i++) {
+            EmploymentOutcome eo = bulkOutcomes.get(i);
+            EmploymentEnums.VerificationSource src = (i % 3 == 0)
+                    ? EmploymentEnums.VerificationSource.EMPLOYER_CONFIRMED
+                    : (i % 3 == 1)
+                    ? EmploymentEnums.VerificationSource.INDEPENDENTLY_CORROBORATED
+                    : EmploymentEnums.VerificationSource.SELF_REPORTED;
+            EmploymentEnums.VerificationStatus vst = (i % 4 == 3)
+                    ? EmploymentEnums.VerificationStatus.PENDING_REVIEW
+                    : EmploymentEnums.VerificationStatus.VERIFIED;
+            EmploymentVerification ev = new EmploymentVerification(eo, src, vst, "HR_PORTAL_CONFIRMATION", "Hemanth V");
+            ev.setConfidenceScore(src == EmploymentEnums.VerificationSource.EMPLOYER_CONFIRMED ? 0.95 : 0.80);
+            ev.setDataQualityLabel(src == EmploymentEnums.VerificationSource.EMPLOYER_CONFIRMED
+                    ? EmploymentEnums.DataQualityLabel.HIGH_CONFIDENCE
+                    : EmploymentEnums.DataQualityLabel.MEDIUM_CONFIDENCE);
+            extraVerifs.add(ev);
+        }
+        verificationRepository.saveAll(extraVerifs);
 
         // 12. Skill-Gap Analyses
         SkillGapAnalysisResult ga1 = new SkillGapAnalysisResult(
@@ -376,7 +498,48 @@ public class DataInitializer implements CommandLineRunner {
         );
         rec2.setStatus(CourseRecommendation.RecommendationStatus.PROPOSED);
 
-        recommendationRepository.saveAll(List.of(rec1, rec2));
+        CourseRecommendation rec3 = new CourseRecommendation(
+                c1, ga2, "Add Live SQL Query Optimization & Indexing Workshop",
+                CourseRecommendation.RecommendationActionType.PRACTICAL_PROJECT,
+                "Employer feedback indicated trainees struggled with multi-table SQL joins during technical interviews.",
+                "Window functions, CTEs, query execution plans, and real-world retail datasets.",
+                "Batch 2026-DA-2",
+                "Hypothesis: Practical SQL clinics will boost interview conversion by 18%."
+        );
+        rec3.setStatus(CourseRecommendation.RecommendationStatus.IMPLEMENTED);
+        rec3.setReviewedBy("Harshit Agarwalla");
+        rec3.setReviewedAt(LocalDateTime.now().minusDays(20));
+        rec3.setMeasuredOutcomeResult("Subsequent batch (BAT-2026-DA-2) relevant placement rose from 52% to 74% (+22% improvement).");
+
+        CourseRecommendation rec4 = new CourseRecommendation(
+                c4, ga3, "Partner with Regional Cloud Employers for AWS Sandbox Labs",
+                CourseRecommendation.RecommendationActionType.INDUSTRY_PARTNERSHIP,
+                "Cloud DevOps postings require hands-on IAM, EC2, and CI/CD pipeline exposure.",
+                "AWS IAM, EC2, S3, GitHub Actions CI/CD, and container orchestration.",
+                "Batch 2026-CD-2",
+                "Hypothesis: Live cloud sandbox labs will raise verification-confirmed placements above 80%."
+        );
+        rec4.setStatus(CourseRecommendation.RecommendationStatus.UNDER_REVIEW);
+
+        recommendationRepository.saveAll(List.of(rec1, rec2, rec3, rec4));
+
+        // 14. Pre-seeded Demo Resume for Demo Trainee ('dhanush') so 1-click demo login shows rich data
+        ResumeRecord demoResume = new ResumeRecord();
+        demoResume.setUserId(traineeUser.getId());
+        demoResume.setFileName("Dhanush_CS_Data_Analyst_Resume.pdf");
+        demoResume.setWordCount(245);
+        demoResume.setCandidateName("Dhanush CS");
+        demoResume.setCandidateEmail("dhanush@skillloop.ai");
+        demoResume.setCandidatePhone("+91 98450 12341");
+        demoResume.setExtractedSkillsCsv("Python, SQL, Excel, Statistics, Git, Communication");
+        demoResume.setEducationSummary("B.Sc Computer Science & Data Analytics — DSATM Bengaluru (2023 - 2026)");
+        demoResume.setExperienceSummary("Data Analytics Trainee @ DSATM Skills Academy · Built SQL & Python reporting pipelines.");
+        demoResume.setProjectsSummary("1. Retail Sales Dashboard (SQL + Python + Excel) | 2. SkillLoop AI Telemetry Explorer");
+        demoResume.setCertificationsSummary("SkillLoop Certified Data Analyst (CERT-2026-CRS-DA-01-001)");
+        demoResume.setExtractedTextPreview("DHANUSH CS | dhanush@skillloop.ai | Python, SQL, Excel, Statistics, Git, Communication | B.Sc Data Analytics");
+        demoResume.setQualityScore(83);
+        demoResume.setUpdatedAt(LocalDateTime.now());
+        resumeRecordRepository.save(demoResume);
 
         log.info("SkillLoop AI demonstration seed data initialized successfully! 4 courses, 10 trainees, 8 outcomes, verifications, assessments, and certifications ready.");
     }

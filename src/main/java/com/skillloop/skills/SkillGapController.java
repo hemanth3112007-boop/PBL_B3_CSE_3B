@@ -8,6 +8,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/skill-gap")
@@ -47,6 +49,49 @@ public class SkillGapController {
     public ResponseEntity<ApiResponse<List<SkillGapAnalysisResult>>> analyzeAgainstAllJobs(@PathVariable Long courseId) {
         List<SkillGapAnalysisResult> results = analysisService.analyzeCourseAgainstAllJobs(courseId);
         return ResponseEntity.ok(ApiResponse.ok("Comprehensive skill-gap analysis completed", results));
+    }
+
+    // ── Instant array-based gap analysis (used by frontend JD Matcher) ──────────
+    public record InstantGapRequest(List<String> traineeSkills, List<String> requiredSkills) {}
+
+    @PostMapping("/instant")
+    @Operation(summary = "Instant skill-gap analysis from two skill arrays (no DB entities needed)")
+    public ResponseEntity<ApiResponse<SkillDtos.InstantGapResponse>> instantGapAnalysis(
+            @RequestBody InstantGapRequest request) {
+
+        Set<String> traineeSet = request.traineeSkills().stream()
+                .map(String::toLowerCase).collect(Collectors.toSet());
+        Set<String> requiredSet = request.requiredSkills().stream()
+                .map(String::toLowerCase).collect(Collectors.toSet());
+
+        List<String> matched = request.requiredSkills().stream()
+                .filter(s -> traineeSet.contains(s.toLowerCase()))
+                .collect(Collectors.toList());
+
+        List<String> missing = request.requiredSkills().stream()
+                .filter(s -> !traineeSet.contains(s.toLowerCase()))
+                .collect(Collectors.toList());
+
+        double matchPct = requiredSet.isEmpty() ? 0.0
+                : Math.round((matched.size() * 100.0 / requiredSet.size()) * 10.0) / 10.0;
+
+        String level = matchPct >= 80 ? "HIGH_MATCH" : matchPct >= 50 ? "MODERATE_MATCH" : "CRITICAL_GAP";
+
+        String explanation = String.format(
+                "Trainee matches %.1f%% of required skills. Matched: %s. Missing: %s.",
+                matchPct,
+                matched.isEmpty() ? "none" : String.join(", ", matched),
+                missing.isEmpty() ? "none" : String.join(", ", missing));
+
+        SkillDtos.InstantGapResponse resp = new SkillDtos.InstantGapResponse(
+                matchPct,
+                String.join(", ", matched),
+                String.join(", ", missing),
+                level,
+                explanation,
+                java.time.Instant.now().toString());
+
+        return ResponseEntity.ok(ApiResponse.ok(resp));
     }
 }
 

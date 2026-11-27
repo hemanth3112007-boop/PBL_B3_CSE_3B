@@ -309,3 +309,66 @@ export interface DistrictPerformanceDTO {
   employedCount: number;
   employmentRate: number;
 }
+
+// 7. Resume Upload & Checking DTOs
+export interface ResumeQualityChecks {
+  hasEmail: boolean;
+  hasPhone: boolean;
+  hasEducation: boolean;
+  hasExperience: boolean;
+  hasProjects: boolean;
+  hasSkillsSection: boolean;
+}
+
+export interface ResumeCheckResponse {
+  fileName: string;
+  wordCount: number;
+  extractedTextPreview: string;
+  extractedSkills: string[];
+  skillCategories: Record<string, string>;
+  qualityChecks: ResumeQualityChecks;
+  matchPercentage: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  matchLevel: string;
+  aiSummary: string;
+}
+
+export interface JobRequirement {
+  id: number;
+  jobTitle: string;
+  company: string;
+  industrySector?: string;
+  location?: string;
+  salaryBand?: string;
+  rawJobDescription: string;
+  requiredSkills?: { id: number; name: string; category: string }[];
+}
+
+export interface SavedResumeRecord {
+  id?: number;
+  userId?: number;
+  fileName: string;
+  wordCount: number;
+  extractedTextPreview: string;
+  extractedSkillsCsv: string;
+  candidateName: string;
+  candidateEmail: string;
+  candidatePhone: string;
+  educationSummary: string;
+  experienceSummary: string;
+  projectsSummary: string;
+  certificationsSummary: string;
+  qualityScore: number;
+  updatedAt?: string;
+}
+
+export interface CompanyRoleIntelResult {
+  company: string;
+  role: string;
+  sourceType: string;
+  sourceUrl: string;
+  fetchedSummary: string;
+  requiredSkills: string[];
+  jobDescriptionText: string;
+}

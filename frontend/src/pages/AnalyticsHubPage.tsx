@@ -1,0 +1,329 @@
+import React, { useState, useEffect } from 'react';
+import {
+  BarChart3,
+  TrendingUp,
+  MapPin,
+  Lightbulb,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Lock,
+} from 'lucide-react';
+import { AnalyticsService, SkillsService } from '../services/modules';
+import {
+  AnalyticsOverviewDTO,
+  LongitudinalRowDTO,
+  SalaryBandDistributionDTO,
+  CoursePerformanceDTO,
+  SkillGapSummaryDTO,
+  DistrictPerformanceDTO,
+  CurriculumRecommendation,
+  CurriculumStatus,
+  UserSummary,
+} from '../types/api';
+
+interface AnalyticsHubPageProps {
+  currentUser: UserSummary | null;
+  onOpenLogin: () => void;
+}
+
+export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
+  currentUser,
+  onOpenLogin,
+}) => {
+  const [overview, setOverview] = useState<AnalyticsOverviewDTO | null>(null);
+  const [longitudinal, setLongitudinal] = useState<LongitudinalRowDTO[]>([]);
+  const [salaryBands, setSalaryBands] = useState<SalaryBandDistributionDTO[]>([]);
+  const [courses, setCourses] = useState<CoursePerformanceDTO[]>([]);
+  const [skillGaps, setSkillGaps] = useState<SkillGapSummaryDTO[]>([]);
+  const [districts, setDistricts] = useState<DistrictPerformanceDTO[]>([]);
+  const [recommendations, setRecommendations] = useState<CurriculumRecommendation[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadAnalytics = async () => {
+    setLoading(true);
+    try {
+      const [ov, lg, sb, cp, sg, dt, rec] = await Promise.all([
+        AnalyticsService.getOverview().catch(() => null),
+        AnalyticsService.getLongitudinal().catch(() => []),
+        AnalyticsService.getSalaryBands().catch(() => []),
+        AnalyticsService.getCoursePerformance().catch(() => []),
+        AnalyticsService.getSkillGapSummary().catch(() => []),
+        AnalyticsService.getDistricts().catch(() => []),
+        SkillsService.getRecommendations().catch(() => []),
+      ]);
+      if (ov) setOverview(ov);
+      setLongitudinal(Array.isArray(lg) ? lg : []);
+      setSalaryBands(Array.isArray(sb) ? sb : []);
+      setCourses(Array.isArray(cp) ? cp : []);
+      setSkillGaps(Array.isArray(sg) ? sg : []);
+      setDistricts(Array.isArray(dt) ? dt : []);
+      setRecommendations(Array.isArray(rec) ? rec : []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAnalytics();
+  }, [currentUser]);
+
+  const handleRecommendationStatus = async (id: number | undefined, status: CurriculumStatus) => {
+    if (!id) return;
+    try {
+      await SkillsService.updateRecommendationStatus(id, status, `Updated to ${status} via Analytics Hub`);
+      await loadAnalytics();
+    } catch {
+      // Ignore if unauthorized
+    }
+  };
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#111111] border border-white/10 rounded-2xl p-6">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-mono text-purple-400 uppercase tracking-wider mb-1">
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>08 // Employment Intelligence & Training Improvement Hub</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            Cohort Analytics, Skill Gaps & Curriculum Recommendations
+          </h1>
+          <p className="text-sm text-neutral-400 mt-1">
+            Closed feedback loop: turns verified employment outcomes and employer skill demands into reviewable course improvements.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {!currentUser && (
+            <button
+              onClick={onOpenLogin}
+              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold flex items-center gap-2"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Sign In for Live Metrics</span>
+            </button>
+          )}
+          <button
+            onClick={loadAnalytics}
+            className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-neutral-200 flex items-center gap-2"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      {overview && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
+            <div className="text-xs font-mono text-neutral-400 uppercase">Total Trainees</div>
+            <div className="text-3xl font-bold text-white mt-1">{overview.totalTrainees}</div>
+            <div className="text-xs text-neutral-400 mt-1">{overview.completed} completed training</div>
+          </div>
+          <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
+            <div className="text-xs font-mono text-neutral-400 uppercase">Positive Outcome Rate</div>
+            <div className="text-3xl font-bold text-emerald-400 mt-1">
+              {overview.positiveOutcomeRate?.toFixed(1)}%
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">
+              {overview.employed} employed · {overview.selfEmployed} self-employed
+            </div>
+          </div>
+          <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
+            <div className="text-xs font-mono text-neutral-400 uppercase">Verification Coverage</div>
+            <div className="text-3xl font-bold text-sky-400 mt-1">
+              {overview.verificationRate?.toFixed(1)}%
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">Employer / independently verified</div>
+          </div>
+          <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
+            <div className="text-xs font-mono text-neutral-400 uppercase">Active Courses & Jobs</div>
+            <div className="text-3xl font-bold text-purple-400 mt-1">
+              {overview.activeCoursesCount} / {overview.activeJobOpeningsCount}
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">{overview.recommendationsCount} recommendations</div>
+          </div>
+        </div>
+      )}
+
+      {/* Longitudinal Retention & Salary Bands */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <span>Longitudinal Retention (3, 6, 12 Months)</span>
+          </h2>
+          <div className="space-y-3">
+            {longitudinal.map((row) => (
+              <div key={row.milestone} className="p-3 rounded-xl bg-[#0A0A0A] border border-white/5 space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="font-mono text-white font-semibold">{row.milestone}-Month Follow-Up</span>
+                  <span className="font-mono text-emerald-400">{row.retentionRate?.toFixed(1)}% Retained</span>
+                </div>
+                <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-400" style={{ width: `${Math.min(100, row.retentionRate || 0)}%` }} />
+                </div>
+                <div className="text-[11px] text-neutral-400">
+                  Followed Up: {row.totalFollowedUp} · Still Employed: {row.stillEmployed} · Promoted: {row.promoted} · Unknown: {row.outcomeUnknown}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-sky-400" />
+            <span>Salary Band Distribution</span>
+          </h2>
+          <div className="space-y-3">
+            {salaryBands.map((sb) => (
+              <div key={sb.band} className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-neutral-300">{sb.label || sb.band}</span>
+                  <span className="font-mono text-sky-300">
+                    {sb.count} ({sb.percentage?.toFixed(1)}%)
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                  <div className="h-full bg-sky-400" style={{ width: `${Math.min(100, sb.percentage || 0)}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {districts.length > 0 && (
+            <div className="pt-4 border-t border-white/10 space-y-2">
+              <h3 className="text-xs font-mono uppercase text-neutral-400 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                <span>District Employment Breakdown</span>
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {districts.map((d) => (
+                  <div key={d.district} className="p-2.5 rounded-xl bg-[#0A0A0A] border border-white/5 text-xs">
+                    <div className="font-semibold text-white">{d.district}</div>
+                    <div className="text-neutral-400">
+                      {d.employedCount}/{d.totalTrainees} ({d.employmentRate?.toFixed(1)}%)
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Course Performance Scorecard & Top Skill Gaps */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white">Course Employment-Quality Scorecard</h2>
+          <div className="space-y-3">
+            {courses.map((c) => (
+              <div key={c.courseCode} className="p-3.5 rounded-xl bg-[#0A0A0A] border border-white/5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-white">{c.courseTitle}</span>
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded ${
+                      c.performanceTier === 'EXCELLENT'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : c.performanceTier === 'STABLE'
+                        ? 'bg-sky-500/15 text-sky-300'
+                        : 'bg-red-500/15 text-red-300'
+                    }`}
+                  >
+                    {c.performanceTier}
+                  </span>
+                </div>
+                <div className="text-xs text-neutral-400">
+                  Employment: <span className="text-white font-mono">{c.employmentRate?.toFixed(1)}%</span> · Retention:{' '}
+                  <span className="text-white font-mono">{c.retentionRate?.toFixed(1)}%</span> · Relevance:{' '}
+                  <span className="text-white font-mono">{c.trainingRelevanceRate?.toFixed(1)}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white">Top Employer Demanded Skills vs Curriculum Coverage</h2>
+          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+            {skillGaps.map((sg) => (
+              <div key={sg.skillName} className="p-3 rounded-xl bg-[#0A0A0A] border border-white/5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-white">
+                    {sg.skillName}{' '}
+                    <span className="text-[10px] font-mono text-neutral-500">({sg.category})</span>
+                  </span>
+                  <span className={sg.isCurriculumGap ? 'text-red-400 font-mono' : 'text-emerald-400 font-mono'}>
+                    {sg.isCurriculumGap ? 'CURRICULUM GAP' : 'COVERED'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-neutral-400">
+                  Employer Demand: {sg.demandCount} jobs · Course Coverage: {sg.coveragePercentageInCourses?.toFixed(1)}%
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Reviewable Course Improvement Recommendations */}
+      <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+          <Lightbulb className="w-4 h-4 text-amber-400" />
+          <span>Reviewable Curriculum Improvement Recommendations ({recommendations.length})</span>
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {recommendations.map((rec, idx) => (
+            <div key={rec.id ?? idx} className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-sm font-semibold text-white">{rec.title}</div>
+                  <div className="text-[11px] font-mono text-sky-400">
+                    {rec.actionType} · Target Cohort: {rec.targetCohort}
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-white/10 text-neutral-200">
+                  {rec.status}
+                </span>
+              </div>
+              <p className="text-xs text-neutral-300">{rec.justification}</p>
+              <div className="text-xs text-neutral-400">
+                <span className="text-neutral-200 font-medium">Topics:</span> {rec.suggestedTopics}
+              </div>
+              {rec.measuredOutcome && (
+                <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300">
+                  Measured Cohort Result: {rec.measuredOutcome}
+                </div>
+              )}
+              {currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF') && rec.id && (
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => handleRecommendationStatus(rec.id, 'APPROVED')}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] flex items-center gap-1"
+                  >
+                    <CheckCircle2 className="w-3 h-3" /> Approve
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationStatus(rec.id, 'IMPLEMENTED')}
+                    className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px]"
+                  >
+                    Mark Implemented
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationStatus(rec.id, 'REJECTED')}
+                    className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] flex items-center gap-1"
+                  >
+                    <XCircle className="w-3 h-3" /> Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -8,18 +8,23 @@ import {
   SheetTopic 
 } from './data/mockProfiles';
 import { evaluateProfileGap } from './engine/gapAnalyzer';
-import { Sidebar, PageId } from './components/Sidebar';
+import { Sidebar, PageId, PortalMode } from './components/Sidebar';
 import { WideFooter } from './components/WideFooter';
 import { SkylineHomePage } from './pages/SkylineHomePage';
 import { PortfolioPage } from './pages/PortfolioPage';
 import { SkillGapPage } from './pages/SkillGapPage';
 import { SheetTrackerPage } from './pages/SheetTrackerPage';
 import { JdMatcherPage } from './pages/JdMatcherPage';
+import { ResumeCheckerPage } from './pages/ResumeCheckerPage';
+import { OutcomesTrackerPage } from './pages/OutcomesTrackerPage';
+import { AnalyticsHubPage } from './pages/AnalyticsHubPage';
+import { TraineePortalPage } from './pages/TraineePortalPage';
+import { AdminPortalPage } from './pages/AdminPortalPage';
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
-import { AuthService } from './services/modules';
-import { UserSummary } from './types/api';
+import { AuthService, SkillsService } from './services/modules';
+import { UserSummary, SavedResumeRecord } from './types/api';
 import { CheckCircle2, Zap } from 'lucide-react';
 
 export default function App() {
@@ -55,8 +60,28 @@ export default function App() {
     });
   };
 
-  // Default landing view is 01 // Tech Park Campus (3D Masterplan)
-  const [activePage, setActivePage] = useState<PageId>('skyline');
+  const [portalMode, setPortalMode] = useState<PortalMode>('trainee');
+
+  // Default landing view is Trainee Dashboard, or match direct URL route
+  const [activePage, setActivePage] = useState<PageId>(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.replace(/^\/+/, '') as PageId;
+      const valid: PageId[] = [
+        'skyline',
+        'trainee-hub',
+        'admin-hub',
+        'portfolio',
+        'gap-engine',
+        'sheet-tracker',
+        'jd-matcher',
+        'resume-checker',
+        'outcomes-tracker',
+        'analytics-hub',
+      ];
+      if (valid.includes(path)) return path;
+    }
+    return 'trainee-hub';
+  });
   const [profile, setProfile] = useState<DeveloperProfile>(PRIMARY_PROFILE);
   const [targetRole, setTargetRole] = useState<TargetRole>(TARGET_ROLES[0]);
   const [sheetTopics, setSheetTopics] = useState<SheetTopic[]>(INITIAL_BRIDGE_TOPICS);
@@ -76,6 +101,7 @@ export default function App() {
   const [isCardModalOpen, setIsCardModalOpen] = useState<boolean>(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
+  const [savedResume, setSavedResume] = useState<SavedResumeRecord | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Restore authenticated session from Spring Boot backend on mount
@@ -100,10 +126,114 @@ export default function App() {
     };
   }, []);
 
+  const refreshUserResumeAndProfile = async (user: UserSummary | null) => {
+    if (!user) {
+      setSavedResume(null);
+      setProfile(PRIMARY_PROFILE);
+      return;
+    }
+
+    let resume: SavedResumeRecord | null = null;
+    try {
+      resume = await SkillsService.getMyResume();
+    } catch {
+      resume = null;
+    }
+    setSavedResume(resume);
+
+    const parsedSkills = resume?.extractedSkillsCsv
+      ? resume.extractedSkillsCsv.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+    if (!resume) {
+      // Brand-new / fresh blank profile until user uploads their resume
+      setProfile({
+        ...PRIMARY_PROFILE,
+        id: String(user.id || user.username),
+        name: user.fullName || user.username,
+        handle: user.username,
+        title:
+          user.role === 'ADMIN'
+            ? 'Lead Analyst & Administrator @ SkillLoop AI'
+            : user.role === 'INSTITUTE_STAFF'
+            ? 'Institute Coordinator @ SkillLoop AI'
+            : 'New Trainee · Upload your resume to populate skills & readiness',
+        subtitle: `${user.email} · Fresh Profile`,
+        location: 'Bengaluru, India',
+        bio: 'No resume uploaded yet. Upload your PDF or DOCX resume to extract your skills, projects, and career readiness.',
+        platforms: [],
+        languages: [],
+        topicStats: [],
+        badges: [],
+        stats: {
+          totalSolved: 0,
+          easySolved: 0,
+          mediumSolved: 0,
+          hardSolved: 0,
+          totalActiveDays: 0,
+          maxStreak: 0,
+          currentStreak: 0,
+          globalPercentile: 0,
+          githubStars: 0,
+          githubPRs: 0,
+          githubCommits: 0,
+        },
+      });
+    } else {
+      // Populated directly from their uploaded resume!
+      setProfile({
+        ...PRIMARY_PROFILE,
+        id: String(user.id || user.username),
+        name: resume.candidateName || user.fullName || user.username,
+        handle: user.username,
+        title:
+          user.role === 'ADMIN'
+            ? 'Lead Analyst & Administrator @ SkillLoop AI'
+            : `Verified Resume Profile · ${parsedSkills.length} Skills Detected`,
+        subtitle: `${resume.candidateEmail || user.email}${resume.educationSummary ? ` · ${resume.educationSummary.slice(0, 60)}` : ''}`,
+        location: 'Bengaluru, India',
+        bio: resume.experienceSummary || resume.extractedTextPreview?.slice(0, 180) || 'Resume verified via SkillLoop AI.',
+        platforms: [],
+        languages: parsedSkills.map((sk) => ({
+          name: sk,
+          percentage: Math.max(10, Math.round(100 / Math.max(1, parsedSkills.length))),
+          color: '#38bdf8',
+        })),
+        topicStats: parsedSkills.slice(0, 6).map((sk) => ({
+          name: sk,
+          solved: 75,
+          marketTarget: 100,
+          category: 'Systems' as const,
+        })),
+        badges: resume.certificationsSummary
+          ? [{ id: 'cert-1', name: 'Resume Certified', date: '2026', icon: 'award', category: 'Verified' }]
+          : [],
+      });
+    }
+  };
+
+  // Synchronize displayed profile with the authenticated user & their saved resume
+  useEffect(() => {
+    refreshUserResumeAndProfile(currentUser);
+  }, [currentUser]);
+
   const handleLoginSuccess = (user: UserSummary) => {
     setCurrentUser(user);
     setIsLoginModalOpen(false);
+    if (user.role === 'ADMIN' || user.role === 'INSTITUTE_STAFF') {
+      setPortalMode('admin');
+      setActivePage('analytics-hub');
+    } else {
+      setPortalMode('trainee');
+      setActivePage('trainee-hub');
+    }
     showToast(`Signed in as ${user.fullName} (${user.role})`);
+  };
+
+  const handleSwitchPortal = (mode: PortalMode) => {
+    setPortalMode(mode);
+    setActivePage(mode === 'admin' ? 'analytics-hub' : 'trainee-hub');
+    showToast(`Switched to ${mode === 'admin' ? 'Administrator Portal' : 'Trainee Portal'}`);
   };
 
   const handleLogout = () => {
@@ -169,6 +299,8 @@ export default function App() {
         readinessPercentage={gapAnalysis.readinessPercentage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        portalMode={portalMode}
+        onSwitchPortal={handleSwitchPortal}
       />
 
       {/* 2. Main Content Area */}
@@ -254,6 +386,46 @@ export default function App() {
                 targetRole={targetRole}
                 readinessPercentage={gapAnalysis.readinessPercentage}
                 onOpenCardModal={() => setIsCardModalOpen(true)}
+              />
+            )}
+
+            {activePage === 'trainee-hub' && (
+              <TraineePortalPage
+                currentUser={currentUser}
+                savedResume={savedResume}
+                readinessPercentage={currentUser && !savedResume ? 0 : gapAnalysis.readinessPercentage}
+                onNavigateToResume={() => setActivePage('resume-checker')}
+                onNavigateToGap={() => setActivePage('gap-engine')}
+                onNavigateToJdMatcher={() => setActivePage('jd-matcher')}
+                onOpenLogin={() => setIsLoginModalOpen(true)}
+              />
+            )}
+
+            {activePage === 'admin-hub' && (
+              <AdminPortalPage
+                currentUser={currentUser}
+                onOpenLogin={() => setIsLoginModalOpen(true)}
+              />
+            )}
+
+            {activePage === 'resume-checker' && (
+              <ResumeCheckerPage
+                savedResume={savedResume}
+                onResumeUpdated={() => refreshUserResumeAndProfile(currentUser)}
+              />
+            )}
+
+            {activePage === 'outcomes-tracker' && (
+              <OutcomesTrackerPage
+                currentUser={currentUser}
+                onOpenLogin={() => setIsLoginModalOpen(true)}
+              />
+            )}
+
+            {activePage === 'analytics-hub' && (
+              <AnalyticsHubPage
+                currentUser={currentUser}
+                onOpenLogin={() => setIsLoginModalOpen(true)}
               />
             )}
           </div>

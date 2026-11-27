@@ -1,6 +1,6 @@
 import { ApiResponse, ApiRequestError, ValidationErrors } from '../types/api';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:8080/api';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || '/api';
 
 // Reactive API connection status for Demo Cache vs Live Server
 export type ApiConnectionMode = 'live' | 'fallback_cache';

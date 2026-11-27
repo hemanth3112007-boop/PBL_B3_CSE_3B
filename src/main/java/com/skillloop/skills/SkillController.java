@@ -1,14 +1,29 @@
 package com.skillloop.skills;
 
+import com.skillloop.auth.User;
 import com.skillloop.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 @RestController
 @RequestMapping("/api/skills")
@@ -17,10 +32,18 @@ public class SkillController {
 
     private final SkillService skillService;
     private final AiSkillExtractionService aiExtractionService;
+    private final ResumeRecordRepository resumeRecordRepository;
+    private final CompanyRoleIntelService companyRoleIntelService;
 
-    public SkillController(SkillService skillService, AiSkillExtractionService aiExtractionService) {
+    public SkillController(
+            SkillService skillService,
+            AiSkillExtractionService aiExtractionService,
+            ResumeRecordRepository resumeRecordRepository,
+            CompanyRoleIntelService companyRoleIntelService) {
         this.skillService = skillService;
         this.aiExtractionService = aiExtractionService;
+        this.resumeRecordRepository = resumeRecordRepository;
+        this.companyRoleIntelService = companyRoleIntelService;
     }
 
     @GetMapping
@@ -65,12 +88,221 @@ public class SkillController {
     }
 
     @PostMapping("/extract")
-    @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF', 'EMPLOYER')")
     @Operation(summary = "AI-assisted extraction of skills from raw job description or text")
     public ResponseEntity<ApiResponse<SkillDtos.ExtractSkillsResponse>> extractSkills(@Valid @RequestBody SkillDtos.ExtractSkillsRequest request) {
         List<String> extracted = aiExtractionService.extractSkills(request.getText());
         String summary = String.format("Identified %d relevant industry skills from input text", extracted.size());
         return ResponseEntity.ok(ApiResponse.ok(new SkillDtos.ExtractSkillsResponse(extracted, summary)));
+    }
+
+    @PostMapping(value = "/extract-resume", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload and parse a resume (PDF, DOCX, TXT, MD) to extract skills, save to profile, check quality, and compare against a job description")
+    public ResponseEntity<ApiResponse<SkillDtos.ResumeCheckResponse>> extractAndCheckResume(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "resumeText", required = false) String resumeText,
+            @RequestParam(value = "jobDescription", required = false) String jobDescription,
+            Authentication authentication) {
+
+        String fileName = "pasted-resume.txt";
+        String content = "";
+
+        try {
+            if (file != null && !file.isEmpty()) {
+                fileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "uploaded-resume";
+                String lowerName = fileName.toLowerCase();
+                if (lowerName.endsWith(".pdf")) {
+                    try (PDDocument document = Loader.loadPDF(file.getBytes())) {
+                        PDFTextStripper stripper = new PDFTextStripper();
+                        content = stripper.getText(document);
+                    }
+                } else if (lowerName.endsWith(".docx")) {
+                    content = extractTextFromDocx(file.getBytes());
+                } else {
+                    content = new String(file.getBytes(), StandardCharsets.UTF_8);
+                }
+            } else if (resumeText != null && !resumeText.isBlank()) {
+                content = resumeText;
+            } else {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Please upload a resume file (.pdf, .txt, .md) or paste resume text."));
+            }
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Could not parse resume file: " + e.getMessage()));
+        }
+
+        if (content.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("No readable text found in the uploaded resume."));
+        }
+
+        List<String> extractedSkills = aiExtractionService.extractSkills(content);
+        Map<String, String> skillCategories = new LinkedHashMap<>();
+        for (String s : extractedSkills) {
+            skillCategories.put(s, aiExtractionService.categorizeSkill(s).name());
+        }
+
+        String lowerContent = content.toLowerCase();
+        boolean hasEmail = Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}").matcher(content).find();
+        boolean hasPhone = Pattern.compile("(\\+?\\d[\\d\\s-]{7,14}\\d)").matcher(content).find();
+        boolean hasEducation = lowerContent.contains("education") || lowerContent.contains("b.e") || lowerContent.contains("b.tech") || lowerContent.contains("bachelor") || lowerContent.contains("university") || lowerContent.contains("college");
+        boolean hasExperience = lowerContent.contains("experience") || lowerContent.contains("internship") || lowerContent.contains("work history") || lowerContent.contains("employment");
+        boolean hasProjects = lowerContent.contains("project") || lowerContent.contains("github");
+        boolean hasSkillsSection = lowerContent.contains("skill") || lowerContent.contains("technolog") || !extractedSkills.isEmpty();
+
+        SkillDtos.ResumeQualityChecks qualityChecks = new SkillDtos.ResumeQualityChecks(
+                hasEmail, hasPhone, hasEducation, hasExperience, hasProjects, hasSkillsSection
+        );
+
+        int wordCount = content.trim().split("\\s+").length;
+        String preview = content.trim().length() > 600 ? content.trim().substring(0, 600) + "..." : content.trim();
+
+        // Compare against job description if provided
+        List<String> requiredSkills = (jobDescription != null && !jobDescription.isBlank())
+                ? aiExtractionService.extractSkills(jobDescription)
+                : Collections.emptyList();
+
+        Set<String> resumeSet = extractedSkills.stream().map(String::toLowerCase).collect(Collectors.toSet());
+        List<String> matched = requiredSkills.stream()
+                .filter(s -> resumeSet.contains(s.toLowerCase()))
+                .collect(Collectors.toList());
+        List<String> missing = requiredSkills.stream()
+                .filter(s -> !resumeSet.contains(s.toLowerCase()))
+                .collect(Collectors.toList());
+
+        double matchPct = requiredSkills.isEmpty()
+                ? (extractedSkills.isEmpty() ? 0.0 : 100.0)
+                : Math.round((matched.size() * 100.0 / requiredSkills.size()) * 10.0) / 10.0;
+
+        String level = requiredSkills.isEmpty()
+                ? (extractedSkills.size() >= 5 ? "STRONG_PROFILE" : "NEEDS_ENRICHMENT")
+                : (matchPct >= 80 ? "HIGH_MATCH" : matchPct >= 50 ? "MODERATE_MATCH" : "CRITICAL_GAP");
+
+        String summary = requiredSkills.isEmpty()
+                ? String.format("Extracted %d verified skills across %d words from '%s'. Add a target Job Description to run ATS skill-gap matching.",
+                        extractedSkills.size(), wordCount, fileName)
+                : String.format("Resume '%s' matches %.1f%% (%d/%d) of target job requirements. Matched: %s. Missing: %s.",
+                        fileName, matchPct, matched.size(), requiredSkills.size(),
+                        matched.isEmpty() ? "none" : String.join(", ", matched),
+                        missing.isEmpty() ? "none" : String.join(", ", missing));
+
+        SkillDtos.ResumeCheckResponse response = new SkillDtos.ResumeCheckResponse(
+                fileName,
+                wordCount,
+                preview,
+                extractedSkills,
+                skillCategories,
+                qualityChecks,
+                matchPct,
+                matched,
+                missing,
+                level,
+                summary
+        );
+
+        // Persist extracted resume record for the authenticated user
+        if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User user) {
+            ResumeRecord record = resumeRecordRepository.findByUserId(user.getId()).orElseGet(ResumeRecord::new);
+            record.setUserId(user.getId());
+            record.setFileName(fileName);
+            record.setWordCount(wordCount);
+            record.setExtractedTextPreview(preview);
+            record.setExtractedSkillsCsv(String.join(", ", extractedSkills));
+            record.setCandidateName(user.getFullName());
+
+            Matcher emailMatcher = Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}").matcher(content);
+            record.setCandidateEmail(emailMatcher.find() ? emailMatcher.group() : user.getEmail());
+
+            Matcher phoneMatcher = Pattern.compile("(\\+?\\d[\\d\\s-]{7,14}\\d)").matcher(content);
+            record.setCandidatePhone(phoneMatcher.find() ? phoneMatcher.group().trim() : "");
+
+            record.setEducationSummary(hasEducation ? extractSectionSnippet(content, "education") : "");
+            record.setExperienceSummary(hasExperience ? extractSectionSnippet(content, "experience") : "");
+            record.setProjectsSummary(hasProjects ? extractSectionSnippet(content, "project") : "");
+            record.setCertificationsSummary(lowerContent.contains("certif") ? extractSectionSnippet(content, "certif") : "");
+
+            int passedChecks = (hasEmail ? 1 : 0) + (hasPhone ? 1 : 0) + (hasEducation ? 1 : 0)
+                    + (hasExperience ? 1 : 0) + (hasProjects ? 1 : 0) + (hasSkillsSection ? 1 : 0);
+            record.setQualityScore((int) Math.round((passedChecks * 100.0) / 6.0));
+            record.setUpdatedAt(LocalDateTime.now());
+            resumeRecordRepository.save(record);
+        }
+
+        return ResponseEntity.ok(ApiResponse.ok("Resume analyzed successfully", response));
+    }
+
+    @GetMapping("/my-resume")
+    @Operation(summary = "Get the currently logged-in user's saved resume record (null if none uploaded yet)")
+    public ResponseEntity<ApiResponse<ResumeRecord>> getMyResume(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
+        ResumeRecord record = resumeRecordRepository.findByUserId(user.getId()).orElse(null);
+        return ResponseEntity.ok(ApiResponse.ok(record));
+    }
+
+    @PutMapping("/my-resume")
+    @Operation(summary = "Review and update extracted resume details for the logged-in user")
+    public ResponseEntity<ApiResponse<ResumeRecord>> updateMyResume(
+            @RequestBody ResumeRecord updates,
+            Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
+        ResumeRecord record = resumeRecordRepository.findByUserId(user.getId()).orElseGet(ResumeRecord::new);
+        record.setUserId(user.getId());
+        if (updates.getCandidateName() != null) record.setCandidateName(updates.getCandidateName());
+        if (updates.getCandidateEmail() != null) record.setCandidateEmail(updates.getCandidateEmail());
+        if (updates.getCandidatePhone() != null) record.setCandidatePhone(updates.getCandidatePhone());
+        if (updates.getExtractedSkillsCsv() != null) record.setExtractedSkillsCsv(updates.getExtractedSkillsCsv());
+        if (updates.getEducationSummary() != null) record.setEducationSummary(updates.getEducationSummary());
+        if (updates.getExperienceSummary() != null) record.setExperienceSummary(updates.getExperienceSummary());
+        if (updates.getProjectsSummary() != null) record.setProjectsSummary(updates.getProjectsSummary());
+        if (updates.getCertificationsSummary() != null) record.setCertificationsSummary(updates.getCertificationsSummary());
+        record.setUpdatedAt(LocalDateTime.now());
+        return ResponseEntity.ok(ApiResponse.ok("Resume profile updated", resumeRecordRepository.save(record)));
+    }
+
+    public record CompanyRoleRequest(String company, String role) {}
+
+    @PostMapping("/fetch-company-role")
+    @Operation(summary = "Fetch live job requirements for a specific company and role from web career boards / search / employer DB")
+    public ResponseEntity<ApiResponse<CompanyRoleIntelService.CompanyRoleIntelResult>> fetchCompanyRole(
+            @RequestBody CompanyRoleRequest request) {
+        if (request == null || request.company() == null || request.company().isBlank()
+                || request.role() == null || request.role().isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Both company name and job role are required."));
+        }
+        CompanyRoleIntelService.CompanyRoleIntelResult result =
+                companyRoleIntelService.fetchCompanyRoleRequirements(request.company(), request.role());
+        return ResponseEntity.ok(ApiResponse.ok("Company & role requirements fetched", result));
+    }
+
+    private String extractSectionSnippet(String content, String keyword) {
+        String lower = content.toLowerCase();
+        int idx = lower.indexOf(keyword);
+        if (idx < 0) return "";
+        int end = Math.min(content.length(), idx + 220);
+        return content.substring(idx, end).replaceAll("\\s+", " ").trim();
+    }
+
+    private String extractTextFromDocx(byte[] bytes) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                if ("word/document.xml".equals(entry.getName())) {
+                    String xml = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
+                    // Preserve paragraph breaks and strip XML tags
+                    String text = xml.replaceAll("</w:p>", "\n")
+                            .replaceAll("<[^>]+>", " ")
+                            .replaceAll("&amp;", "&")
+                            .replaceAll("&lt;", "<")
+                            .replaceAll("&gt;", ">")
+                            .replaceAll("[ \\t]+", " ");
+                    sb.append(text);
+                    break;
+                }
+            }
+        }
+        return sb.toString().trim();
     }
 }
 

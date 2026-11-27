@@ -5,11 +5,28 @@ import {
   Target, 
   CheckSquare, 
   FileText,
+  UploadCloud,
+  ShieldCheck,
+  BarChart3,
+  LayoutDashboard,
+  Users,
   Sun,
   Moon
 } from 'lucide-react';
 
-export type PageId = 'skyline' | 'portfolio' | 'gap-engine' | 'sheet-tracker' | 'jd-matcher';
+export type PortalMode = 'trainee' | 'admin';
+
+export type PageId =
+  | 'skyline'
+  | 'trainee-hub'
+  | 'admin-hub'
+  | 'portfolio'
+  | 'gap-engine'
+  | 'sheet-tracker'
+  | 'jd-matcher'
+  | 'resume-checker'
+  | 'outcomes-tracker'
+  | 'analytics-hub';
 
 interface SidebarProps {
   activePage: PageId;
@@ -17,6 +34,8 @@ interface SidebarProps {
   readinessPercentage: number;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
+  portalMode?: PortalMode;
+  onSwitchPortal?: (mode: PortalMode) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -25,46 +44,104 @@ export const Sidebar: React.FC<SidebarProps> = ({
   readinessPercentage,
   theme = 'dark',
   onToggleTheme,
+  portalMode = 'trainee',
+  onSwitchPortal,
 }) => {
-  const navItems = [
+  const traineeNav = [
     {
-      id: 'skyline' as PageId,
+      id: 'trainee-hub' as PageId,
       number: '01',
-      label: 'Tech Park Campus',
-      subtitle: '3D Master-Planned Hubs',
-      icon: Building2,
-      badge: '3D WebGL',
+      label: 'Trainee Dashboard',
+      subtitle: 'Readiness, Roadmap & Surveys',
+      icon: LayoutDashboard,
+      badge: 'Portal',
     },
     {
-      id: 'portfolio' as PageId,
+      id: 'resume-checker' as PageId,
       number: '02',
-      label: 'Developer Portfolio',
-      subtitle: 'Codolio Profile & Heatmap',
-      icon: User,
+      label: 'Resume Upload & Check',
+      subtitle: 'PDF, DOCX & Skill Scan',
+      icon: UploadCloud,
+      badge: 'AI Scan',
+    },
+    {
+      id: 'jd-matcher' as PageId,
+      number: '03',
+      label: 'Job Role Matching',
+      subtitle: 'JD Scan & Recruiter Card',
+      icon: FileText,
     },
     {
       id: 'gap-engine' as PageId,
-      number: '03',
-      label: 'Skill-Gap Engine',
-      subtitle: 'Partner Company Bars',
+      number: '04',
+      label: 'Skill-Gap Report',
+      subtitle: 'Role Benchmarks & Gaps',
       icon: Target,
     },
     {
       id: 'sheet-tracker' as PageId,
-      number: '04',
-      label: 'Bridge Sheet Tracker',
-      subtitle: 'Curated Question Roadmap',
+      number: '05',
+      label: 'Bridge Roadmap',
+      subtitle: 'Learning & Practice Sheet',
       icon: CheckSquare,
-      badge: 'Actionable',
     },
     {
-      id: 'jd-matcher' as PageId,
-      number: '05',
-      label: 'JD Matcher & Card',
-      subtitle: 'Job Scan & Recruiter Card',
-      icon: FileText,
+      id: 'portfolio' as PageId,
+      number: '06',
+      label: 'My Skill Portfolio',
+      subtitle: 'Verified Skills & Projects',
+      icon: User,
+    },
+    {
+      id: 'skyline' as PageId,
+      number: '07',
+      label: '3D Campus View',
+      subtitle: 'Master-Planned Tech Park',
+      icon: Building2,
     },
   ];
+
+  const adminNav = [
+    {
+      id: 'analytics-hub' as PageId,
+      number: '01',
+      label: 'Admin Intelligence',
+      subtitle: 'KPIs, Retention & Gaps',
+      icon: BarChart3,
+      badge: 'Live DB',
+    },
+    {
+      id: 'admin-hub' as PageId,
+      number: '02',
+      label: 'Trainees & Cohorts',
+      subtitle: '105 Trainees, Courses & CSV',
+      icon: Users,
+      badge: '105',
+    },
+    {
+      id: 'outcomes-tracker' as PageId,
+      number: '03',
+      label: 'Outcomes & Verification',
+      subtitle: 'Follow-Ups & Evidence',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'resume-checker' as PageId,
+      number: '04',
+      label: 'Resume Intelligence',
+      subtitle: 'PDF / DOCX Skill Parser',
+      icon: UploadCloud,
+    },
+    {
+      id: 'skyline' as PageId,
+      number: '05',
+      label: '3D Campus View',
+      subtitle: 'Master-Planned Tech Park',
+      icon: Building2,
+    },
+  ];
+
+  const navItems = portalMode === 'admin' ? adminNav : traineeNav;
 
   return (
     <aside
@@ -73,13 +150,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }`}
     >
       <div>
-        {/* Brand Header */}
+        {/* Brand Header + Two-Interface Portal Switcher */}
         <div
-          className={`p-4 border-b ${
+          className={`p-4 border-b space-y-3 ${
             theme === 'light' ? 'bg-slate-50/80 border-slate-200' : 'bg-black/80 border-white/10'
           }`}
         >
-          <span className="font-bold text-base text-[#F8FAFC] tracking-tight">DeltaSpec</span>
+          <span className="font-bold text-base text-[#F8FAFC] tracking-tight block">SkillLoop AI</span>
+          {onSwitchPortal && (
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/50 border border-white/10 text-[11px] font-mono">
+              <button
+                onClick={() => onSwitchPortal('trainee')}
+                className={`py-1.5 rounded-lg transition-colors ${
+                  portalMode === 'trainee'
+                    ? 'bg-sky-500 text-black font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Trainee
+              </button>
+              <button
+                onClick={() => onSwitchPortal('admin')}
+                className={`py-1.5 rounded-lg transition-colors ${
+                  portalMode === 'admin'
+                    ? 'bg-purple-500 text-black font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Admin
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Navigation Links */}

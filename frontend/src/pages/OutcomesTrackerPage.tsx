@@ -42,6 +42,12 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'INSTITUTE_STAFF')) {
+        setOutcomes([]);
+        setFollowUps([]);
+        setVerifications([]);
+        return;
+      }
       const [outRes, folRes, verRes] = await Promise.all([
         EmploymentService.getOutcomes().catch(() => []),
         EmploymentService.getFollowUps().catch(() => []),
@@ -147,7 +153,7 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
               value={certNumber}
               onChange={(e) => setCertNumber(e.target.value)}
               placeholder="e.g. CERT-2026-CRS-DA-01-001"
-              className="flex-1 md:w-72 bg-[#0A0A0A] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-500/50"
+              className="flex-1 md:w-72 bg-[#0A0A0A] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:border-sky-500/50"
             />
             <button
               onClick={() => handleVerifyCert(certNumber)}

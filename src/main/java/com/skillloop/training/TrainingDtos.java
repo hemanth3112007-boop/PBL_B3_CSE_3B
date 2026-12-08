@@ -153,7 +153,7 @@ public class TrainingDtos {
         private LocalDate dateOfBirth;
         private String gender;
         private String educationLevel;
-        private boolean consentGiven = true;
+        private boolean consentGiven = false;
 
         public CreateTraineeRequest() {}
 

@@ -1,6 +1,7 @@
 package com.skillloop.training;
 
 import com.skillloop.common.ApiResponse;
+import com.skillloop.config.OwnershipService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,9 +20,17 @@ import java.util.List;
 public class EnrollmentController {
 
     private final EnrollmentService enrollmentService;
+    private final OwnershipService ownershipService;
 
-    public EnrollmentController(EnrollmentService enrollmentService) {
+    public EnrollmentController(EnrollmentService enrollmentService, OwnershipService ownershipService) {
         this.enrollmentService = enrollmentService;
+        this.ownershipService = ownershipService;
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<Enrollment>>> getMyEnrollments(Authentication authentication) {
+        Long traineeId = ownershipService.resolveAuthenticatedTraineeId(authentication);
+        return ResponseEntity.ok(ApiResponse.ok(enrollmentService.getEnrollmentsByTrainee(traineeId, authentication)));
     }
 
     @GetMapping

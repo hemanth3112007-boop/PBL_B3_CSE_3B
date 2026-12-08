@@ -62,7 +62,7 @@ flowchart LR
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend** | Java 21 LTS, Spring Boot 3.4.2, Spring Web, Spring Security + JWT (`jjwt 0.12.6`), Jakarta Bean Validation |
-| **Data & Migrations** | Spring Data JPA, Hibernate, H2 (in-memory dev/demo), PostgreSQL + Flyway (production) |
+| **Data & Migrations** | Spring Data JPA, Hibernate, persistent H2 for local development, PostgreSQL + Flyway for production |
 | **Document & Web Parsing** | Apache PDFBox `3.0.3`, Java `HttpClient` (live role fetcher) |
 | **API Docs** | Springdoc OpenAPI 3.1 / Swagger UI |
 | **Frontend** | React 19, TypeScript, Tailwind CSS v4, Vite 8, Three.js, Lucide Icons |
@@ -82,7 +82,7 @@ It launches the unified Spring Boot + React platform on **`http://localhost:8080
 
 ### Option 2: Run via Maven / Executable JAR
 ```powershell
-# Run directly with Maven (H2 in-memory DB + seeded demo data)
+# Run directly with Maven (persistent local H2 DB + seeded demo data on first launch)
 .\mvnw.cmd spring-boot:run
 
 # Or build and run the standalone JAR
@@ -100,7 +100,11 @@ java -jar target\skillloop-backend-0.0.1-SNAPSHOT.jar
 ```powershell
 .\mvnw.cmd test
 ```
-All **33 automated unit & integration tests** pass across authentication, role-based access, trainee management, certification policy rules, verification conflicts, longitudinal follow-ups, skill-gap matching, and PostgreSQL DDL compatibility.
+The test suite covers authentication, role-based access, trainee management, certification policy rules, verification conflicts, follow-ups, skill-gap matching, personal API access, and CSV consent handling.
+
+The local H2 database is stored under `data/` and persists across restarts. Delete or move that directory only when you intentionally want to reset local records. The PostgreSQL profile uses Flyway migrations and disables demonstration seeding.
+
+The React source lives in `frontend/`. Run `npm run dev` from the repository root for Vite on port 3000; API requests are proxied to the Spring server on port 8080. Run `run-app.bat` or `run-app.ps1` to rebuild and serve the frontend through Spring Boot.
 
 ---
 

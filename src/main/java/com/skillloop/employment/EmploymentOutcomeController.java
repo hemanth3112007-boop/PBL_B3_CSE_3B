@@ -5,6 +5,8 @@ import com.skillloop.common.ApiResponse;
 import com.skillloop.config.OwnershipService;
 import com.skillloop.training.Course;
 import com.skillloop.training.CourseRepository;
+import com.skillloop.training.Enrollment;
+import com.skillloop.training.EnrollmentRepository;
 import com.skillloop.training.Trainee;
 import com.skillloop.training.TraineeRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,16 +28,19 @@ public class EmploymentOutcomeController {
     private final OwnershipService ownershipService;
     private final TraineeRepository traineeRepository;
     private final CourseRepository courseRepository;
+    private final EnrollmentRepository enrollmentRepository;
 
     public EmploymentOutcomeController(
             EmploymentOutcomeService outcomeService,
             OwnershipService ownershipService,
             TraineeRepository traineeRepository,
-            CourseRepository courseRepository) {
+            CourseRepository courseRepository,
+            EnrollmentRepository enrollmentRepository) {
         this.outcomeService = outcomeService;
         this.ownershipService = ownershipService;
         this.traineeRepository = traineeRepository;
         this.courseRepository = courseRepository;
+        this.enrollmentRepository = enrollmentRepository;
     }
 
     @GetMapping
@@ -113,10 +118,18 @@ public class EmploymentOutcomeController {
                 .or(() -> traineeRepository.findByEmail(user.getEmail()))
                 .orElseThrow(() -> new IllegalArgumentException("No linked trainee profile found for user"));
         request.setTraineeId(trainee.getId());
+        List<Long> enrolledCourseIds = enrollmentRepository.findByTraineeId(trainee.getId()).stream()
+                .map(Enrollment::getBatch)
+                .map(batch -> batch.getCourse().getId())
+                .distinct()
+                .toList();
         if (request.getCourseId() == null) {
-            Course defaultCourse = courseRepository.findAll().stream().findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("No courses available"));
-            request.setCourseId(defaultCourse.getId());
+            if (enrolledCourseIds.size() != 1) {
+                throw new IllegalArgumentException("Select one of your enrolled courses before submitting an outcome");
+            }
+            request.setCourseId(enrolledCourseIds.get(0));
+        } else if (!enrolledCourseIds.contains(request.getCourseId())) {
+            throw new IllegalArgumentException("The selected course is not linked to your enrollment");
         }
         EmploymentOutcome created = outcomeService.recordOutcome(request);
         return ResponseEntity.ok(ApiResponse.ok("Employment status saved", created));

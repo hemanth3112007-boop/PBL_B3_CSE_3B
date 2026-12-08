@@ -1,6 +1,7 @@
 package com.skillloop.training;
 
 import com.skillloop.common.ApiResponse;
+import com.skillloop.config.OwnershipService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -9,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/certifications")
@@ -16,9 +18,27 @@ import org.springframework.web.bind.annotation.*;
 public class CertificationController {
 
     private final CertificationService certificationService;
+    private final CertificationRepository certificationRepository;
+    private final OwnershipService ownershipService;
 
-    public CertificationController(CertificationService certificationService) {
+    public CertificationController(CertificationService certificationService,
+                                   CertificationRepository certificationRepository,
+                                   OwnershipService ownershipService) {
         this.certificationService = certificationService;
+        this.certificationRepository = certificationRepository;
+        this.ownershipService = ownershipService;
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<Certification>>> getMyCertificates(Authentication authentication) {
+        Long traineeId = ownershipService.resolveAuthenticatedTraineeId(authentication);
+        return ResponseEntity.ok(ApiResponse.ok(certificationRepository.findByEnrollmentTraineeId(traineeId)));
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF')")
+    public ResponseEntity<ApiResponse<List<Certification>>> getAllCertificates() {
+        return ResponseEntity.ok(ApiResponse.ok(certificationRepository.findAll()));
     }
 
     @GetMapping("/verify/{certificateNumber}")

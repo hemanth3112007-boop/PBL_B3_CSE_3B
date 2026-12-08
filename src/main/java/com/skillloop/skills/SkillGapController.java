@@ -55,6 +55,7 @@ public class SkillGapController {
     public record InstantGapRequest(List<String> traineeSkills, List<String> requiredSkills) {}
 
     @PostMapping("/instant")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Instant skill-gap analysis from two skill arrays (no DB entities needed)")
     public ResponseEntity<ApiResponse<SkillDtos.InstantGapResponse>> instantGapAnalysis(
             @RequestBody InstantGapRequest request) {

@@ -66,6 +66,11 @@ public class TraineeService {
     }
 
     @Transactional
+    public List<Trainee> importTrainees(List<TrainingDtos.CreateTraineeRequest> requests) {
+        return requests.stream().map(this::registerTrainee).toList();
+    }
+
+    @Transactional
     public Trainee updateTrainee(Long id, TrainingDtos.UpdateTraineeRequest req, Authentication authentication) {
         if (authentication != null) {
             ownershipService.verifyTraineeOwnership(authentication, id);

@@ -23,7 +23,7 @@ import { AdminPortalPage } from './pages/AdminPortalPage';
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
-import { AuthService, SkillsService } from './services/modules';
+import { AuthService, SkillsService, LearningProgressService } from './services/modules';
 import { UserSummary, SavedResumeRecord } from './types/api';
 import { CheckCircle2, Zap } from 'lucide-react';
 
@@ -63,39 +63,13 @@ export default function App() {
   const [portalMode, setPortalMode] = useState<PortalMode>('trainee');
 
   // Default landing view is Trainee Dashboard, or match direct URL route
-  const [activePage, setActivePage] = useState<PageId>(() => {
-    if (typeof window !== 'undefined') {
-      const path = window.location.pathname.replace(/^\/+/, '') as PageId;
-      const valid: PageId[] = [
-        'skyline',
-        'trainee-hub',
-        'admin-hub',
-        'portfolio',
-        'gap-engine',
-        'sheet-tracker',
-        'jd-matcher',
-        'resume-checker',
-        'outcomes-tracker',
-        'analytics-hub',
-      ];
-      if (valid.includes(path)) return path;
-    }
-    return 'trainee-hub';
-  });
+  const [activePage, setActivePage] = useState<PageId>('skyline');
   const [profile, setProfile] = useState<DeveloperProfile>(PRIMARY_PROFILE);
   const [targetRole, setTargetRole] = useState<TargetRole>(TARGET_ROLES[0]);
   const [sheetTopics, setSheetTopics] = useState<SheetTopic[]>(INITIAL_BRIDGE_TOPICS);
 
   // Set of completed task IDs across the sheet tracker
-  const [completedTaskIds, setCompletedTaskIds] = useState<Set<string>>(() => {
-    const initial = new Set<string>();
-    INITIAL_BRIDGE_TOPICS.forEach((topic) => {
-      topic.tasks.forEach((task) => {
-        if (task.completed) initial.add(task.id);
-      });
-    });
-    return initial;
-  });
+  const [completedTaskIds, setCompletedTaskIds] = useState<Set<string>>(new Set());
 
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isCardModalOpen, setIsCardModalOpen] = useState<boolean>(false);
@@ -114,10 +88,13 @@ export default function App() {
           const profileData = await AuthService.getProfile();
           if (!isCancelled && profileData?.username) {
             setCurrentUser(profileData);
+            const staff = profileData.role === 'ADMIN' || profileData.role === 'INSTITUTE_STAFF';
+            setPortalMode(staff ? 'admin' : 'trainee');
+            setActivePage(staff ? 'analytics-hub' : 'trainee-hub');
           }
         }
       } catch {
-        // Not authenticated or token expired
+        AuthService.logout();
       }
     }
     checkAuth();
@@ -189,7 +166,7 @@ export default function App() {
         title:
           user.role === 'ADMIN'
             ? 'Lead Analyst & Administrator @ SkillLoop AI'
-            : `Verified Resume Profile · ${parsedSkills.length} Skills Detected`,
+            : `Resume Profile · ${parsedSkills.length} Skills Detected`,
         subtitle: `${resume.candidateEmail || user.email}${resume.educationSummary ? ` · ${resume.educationSummary.slice(0, 60)}` : ''}`,
         location: 'Bengaluru, India',
         bio: resume.experienceSummary || resume.extractedTextPreview?.slice(0, 180) || 'Resume verified via SkillLoop AI.',
@@ -199,15 +176,13 @@ export default function App() {
           percentage: Math.max(10, Math.round(100 / Math.max(1, parsedSkills.length))),
           color: '#38bdf8',
         })),
-        topicStats: parsedSkills.slice(0, 6).map((sk) => ({
-          name: sk,
-          solved: 75,
-          marketTarget: 100,
-          category: 'Systems' as const,
-        })),
-        badges: resume.certificationsSummary
-          ? [{ id: 'cert-1', name: 'Resume Certified', date: '2026', icon: 'award', category: 'Verified' }]
-          : [],
+        topicStats: [],
+        badges: [],
+        stats: {
+          totalSolved: 0, easySolved: 0, mediumSolved: 0, hardSolved: 0,
+          totalActiveDays: 0, maxStreak: 0, currentStreak: 0, globalPercentile: 0,
+          githubStars: 0, githubPRs: 0, githubCommits: 0,
+        },
       });
     }
   };
@@ -215,6 +190,18 @@ export default function App() {
   // Synchronize displayed profile with the authenticated user & their saved resume
   useEffect(() => {
     refreshUserResumeAndProfile(currentUser);
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setCompletedTaskIds(new Set());
+      return;
+    }
+    let active = true;
+    LearningProgressService.getMine()
+      .then(items => { if (active) setCompletedTaskIds(new Set(items.filter(item => item.completed).map(item => item.taskId))); })
+      .catch(err => showToast(err.message || 'Could not load learning progress'));
+    return () => { active = false; };
   }, [currentUser]);
 
   const handleLoginSuccess = (user: UserSummary) => {
@@ -231,6 +218,10 @@ export default function App() {
   };
 
   const handleSwitchPortal = (mode: PortalMode) => {
+    if (!currentUser || (mode === 'admin' && currentUser.role !== 'ADMIN' && currentUser.role !== 'INSTITUTE_STAFF')) {
+      setIsLoginModalOpen(true);
+      return;
+    }
     setPortalMode(mode);
     setActivePage(mode === 'admin' ? 'analytics-hub' : 'trainee-hub');
     showToast(`Switched to ${mode === 'admin' ? 'Administrator Portal' : 'Trainee Portal'}`);
@@ -239,6 +230,8 @@ export default function App() {
   const handleLogout = () => {
     AuthService.logout();
     setCurrentUser(null);
+    setPortalMode('trainee');
+    setActivePage('skyline');
     showToast('Signed out of session');
   };
 
@@ -255,27 +248,37 @@ export default function App() {
   }, [profile, targetRole, completedTaskIds, sheetTopics]);
 
   // Handle task toggling
-  const handleToggleTask = (taskId: string) => {
-    setCompletedTaskIds((prev) => {
+  const handleToggleTask = async (taskId: string) => {
+    if (!currentUser) { setIsLoginModalOpen(true); return; }
+    const completed = !completedTaskIds.has(taskId);
+    setCompletedTaskIds(prev => {
       const next = new Set(prev);
-      if (next.has(taskId)) {
-        next.delete(taskId);
-        showToast('Milestone task reopened');
-      } else {
-        next.add(taskId);
-        showToast('Task solved! Employability match score boosted');
-      }
+      if (completed) next.add(taskId); else next.delete(taskId);
       return next;
     });
+    try {
+      await LearningProgressService.setCompleted(taskId, completed);
+      showToast(completed ? 'Learning task saved' : 'Learning task reopened');
+    } catch (err: any) {
+      setCompletedTaskIds(prev => {
+        const next = new Set(prev);
+        if (completed) next.delete(taskId); else next.add(taskId);
+        return next;
+      });
+      showToast(err?.message || 'Could not save learning task');
+    }
   };
 
   // Handle simulated platform sync
   const handleRefreshSync = () => {
     setIsSyncing(true);
-    setTimeout(() => {
-      setIsSyncing(false);
-      showToast('All 5 coding platforms synced & verified');
-    }, 1000);
+    Promise.all([AuthService.getProfile(), LearningProgressService.getMine()])
+      .then(([, items]) => {
+        setCompletedTaskIds(new Set(items.filter(item => item.completed).map(item => item.taskId)));
+        showToast('SkillLoop data refreshed');
+      })
+      .catch((err) => showToast(err.message || 'Refresh failed'))
+      .finally(() => setIsSyncing(false));
   };
 
   const handleSelectRoleById = (roleId: string) => {
@@ -293,15 +296,19 @@ export default function App() {
       }`}
     >
       {/* 1. Persistent Left Navigation Sidebar Router */}
-      <Sidebar
+      {activePage !== 'skyline' && <Sidebar
         activePage={activePage}
-        onNavigate={(page) => setActivePage(page)}
+        onNavigate={(page) => {
+          if (page === 'skyline') setActivePage(page);
+          else if (!currentUser) setIsLoginModalOpen(true);
+          else setActivePage(page);
+        }}
         readinessPercentage={gapAnalysis.readinessPercentage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         portalMode={portalMode}
-        onSwitchPortal={handleSwitchPortal}
-      />
+        onSwitchPortal={currentUser?.role === 'ADMIN' || currentUser?.role === 'INSTITUTE_STAFF' ? handleSwitchPortal : undefined}
+      />}
 
       {/* 2. Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen relative">
@@ -337,10 +344,11 @@ export default function App() {
                 onToggleTheme={handleToggleTheme}
                 onEnterWorkspace={(roleId) => {
                   if (roleId) handleSelectRoleById(roleId);
-                  setActivePage('portfolio');
+                  if (!currentUser) setIsLoginModalOpen(true);
+                  else setActivePage(currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF' ? 'analytics-hub' : 'trainee-hub');
                 }}
                 onSelectRole={handleSelectRoleById}
-                readinessPercentage={gapAnalysis.readinessPercentage}
+                readinessPercentage={currentUser ? 0 : gapAnalysis.readinessPercentage}
                 profile={profile}
                 targetRole={targetRole}
               />
@@ -358,15 +366,8 @@ export default function App() {
 
             {activePage === 'gap-engine' && (
               <SkillGapPage
-                profile={profile}
-                targetRole={targetRole}
-                targetRoles={TARGET_ROLES}
-                onSelectRole={(role) => {
-                  setTargetRole(role);
-                  showToast(`Target benchmark switched to ${role.title}`);
-                }}
-                gapAnalysis={gapAnalysis}
                 onNavigateToSheet={() => setActivePage('sheet-tracker')}
+                onNavigateToResume={() => setActivePage('resume-checker')}
               />
             )}
 

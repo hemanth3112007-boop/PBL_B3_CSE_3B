@@ -5,13 +5,6 @@ echo   SkillLoop AI - Starting Single Unified Platform (:8080)
 echo ============================================================
 echo.
 
-if exist "target\skillloop-backend-0.0.1-SNAPSHOT.jar" (
-    echo Launching Unified SkillLoop AI JAR on http://localhost:8080 ...
-    start "" http://localhost:8080
-    java -jar target\skillloop-backend-0.0.1-SNAPSHOT.jar
-    exit /b 0
-)
-
 if exist "frontend\package.json" (
     echo [1/2] Building Frontend and syncing into Spring Boot static resources...
     pushd frontend

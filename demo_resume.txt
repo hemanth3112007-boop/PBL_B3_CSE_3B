@@ -1,0 +1,36 @@
+AARAV SHARMA
+Bengaluru, India | aarav.sharma@example.com | +91-9845098765 | github.com/aaravsharma
+
+SUMMARY
+Computer Science undergraduate and Full-Stack / Data Analytics trainee with hands-on experience building Spring Boot REST APIs, React dashboards, and SQL reporting pipelines. Looking for Software Engineer or Junior Data Analyst roles.
+
+EDUCATION
+B.E. in Computer Science & Engineering
+Dayananda Sagar Academy of Technology and Management (DSATM), Bengaluru
+2023 - 2027 | CGPA: 8.6 / 10
+
+SKILLS
+- Programming Languages: Java, Python, JavaScript, TypeScript, SQL
+- Backend & Databases: Spring Boot, Hibernate, REST API, PostgreSQL, MySQL
+- Frontend & Tools: React, HTML5, CSS3, Tailwind CSS, Git, GitHub
+- Data & Analytics: Pandas, NumPy, Excel, Data Cleaning, Data Visualization
+
+EXPERIENCE
+Software Engineering Intern — FinEdge Analytics Pvt. Ltd., Bengaluru
+May 2026 - Jul 2026
+- Developed REST API endpoints in Java and Spring Boot to serve trainee assessment and placement metrics.
+- Wrote PostgreSQL queries and Python (Pandas) scripts for automated data cleaning and weekly reporting.
+- Collaborated using Git and GitHub pull requests in an agile 4-member team.
+
+PROJECTS
+1. Smart Campus Placement & Skill Tracker
+- Built a full-stack web application using React, TypeScript, Tailwind CSS, and Spring Boot.
+- Implemented JWT authentication, role-based dashboards, and SQL-backed analytics tables.
+
+2. Retail Sales Forecasting & Dashboard
+- Processed 50,000+ transaction rows using Python, Pandas, NumPy, and Excel.
+- Created interactive data visualizations to highlight regional revenue trends.
+
+CERTIFICATIONS
+- Java & Spring Boot Backend Development — DSATM Skills Academy (2026)
+- SQL & Relational Database Fundamentals — Coursera (2025)

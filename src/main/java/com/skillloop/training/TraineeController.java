@@ -1,6 +1,7 @@
 package com.skillloop.training;
 
 import com.skillloop.common.ApiResponse;
+import com.skillloop.config.OwnershipService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -26,9 +27,17 @@ import java.util.List;
 public class TraineeController {
 
     private final TraineeService traineeService;
+    private final OwnershipService ownershipService;
 
-    public TraineeController(TraineeService traineeService) {
+    public TraineeController(TraineeService traineeService, OwnershipService ownershipService) {
         this.traineeService = traineeService;
+        this.ownershipService = ownershipService;
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<Trainee>> getMyProfile(Authentication authentication) {
+        Long traineeId = ownershipService.resolveAuthenticatedTraineeId(authentication);
+        return ResponseEntity.ok(ApiResponse.ok(traineeService.getTraineeById(traineeId, authentication)));
     }
 
     @GetMapping
@@ -82,39 +91,64 @@ public class TraineeController {
     @Operation(summary = "Bulk import trainee records from a CSV file (STAFF or ADMIN only)")
     @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF')")
     public ResponseEntity<ApiResponse<List<Trainee>>> importTraineesCsv(@RequestParam("file") MultipartFile file) {
-        List<Trainee> imported = new ArrayList<>();
+        List<TrainingDtos.CreateTraineeRequest> requests = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
-            boolean headerSkipped = false;
+            int row = 0;
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank()) continue;
-                String[] cols = line.split(",");
-                if (!headerSkipped && cols[0].toLowerCase().contains("name")) {
-                    headerSkipped = true;
+                row++;
+                List<String> cols = parseCsvRow(line);
+                if (row == 1 && cols.get(0).equalsIgnoreCase("firstName")) {
                     continue;
                 }
-                headerSkipped = true;
-                String firstName = cols.length > 0 ? cols[0].trim() : "Trainee";
-                String lastName = cols.length > 1 ? cols[1].trim() : "";
-                String email = cols.length > 2 ? cols[2].trim() : ("imported." + System.nanoTime() + "@skillloop.ai");
-                String phone = cols.length > 3 ? cols[3].trim() : "";
-                String district = cols.length > 4 ? cols[4].trim() : "Bangalore Urban";
-                String qual = cols.length > 5 ? cols[5].trim() : "Graduate";
+                if (cols.size() != 7 || !List.of("true", "false").contains(cols.get(6).toLowerCase())) {
+                    throw new IllegalArgumentException("Row " + row + " needs firstName,lastName,email,phone,district,educationLevel,consentGiven (true/false)");
+                }
+                if (cols.get(0).isBlank() || cols.get(1).isBlank() || cols.get(2).isBlank() || cols.get(3).isBlank()) {
+                    throw new IllegalArgumentException("Row " + row + " is missing a required name, email, or phone");
+                }
 
                 TrainingDtos.CreateTraineeRequest req = new TrainingDtos.CreateTraineeRequest();
-                req.setTraineeCode("TRN-CSV-" + System.nanoTime() % 1000000);
-                req.setFirstName(firstName);
-                req.setLastName(lastName);
-                req.setEmail(email);
-                req.setPhone(phone.isBlank() ? "9845000000" : phone);
-                req.setDistrict(district);
-                req.setEducationLevel(qual);
-                req.setConsentGiven(true);
-                imported.add(traineeService.registerTrainee(req));
+                req.setTraineeCode("TRN-CSV-" + java.util.UUID.randomUUID().toString().substring(0, 12));
+                req.setFirstName(cols.get(0));
+                req.setLastName(cols.get(1));
+                req.setEmail(cols.get(2));
+                req.setPhone(cols.get(3));
+                req.setDistrict(cols.get(4));
+                req.setEducationLevel(cols.get(5));
+                req.setConsentGiven(Boolean.parseBoolean(cols.get(6)));
+                requests.add(req);
             }
+            List<Trainee> imported = traineeService.importTrainees(requests);
+            return ResponseEntity.ok(ApiResponse.ok("Imported " + imported.size() + " trainees", imported));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error("CSV import failed: " + e.getMessage()));
         }
-        return ResponseEntity.ok(ApiResponse.ok("Imported " + imported.size() + " trainees", imported));
+    }
+
+    private static List<String> parseCsvRow(String line) {
+        List<String> values = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (ch == '"') {
+                if (quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    cell.append('"');
+                    i++;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (ch == ',' && !quoted) {
+                values.add(cell.toString().trim());
+                cell.setLength(0);
+            } else {
+                cell.append(ch);
+            }
+        }
+        if (quoted) throw new IllegalArgumentException("Unclosed quoted CSV field");
+        values.add(cell.toString().trim());
+        return values;
     }
 }

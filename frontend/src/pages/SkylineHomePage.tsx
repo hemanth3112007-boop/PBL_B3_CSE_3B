@@ -781,7 +781,7 @@ export const SkylineHomePage: React.FC<SkylineHomePageProps> = ({
               onClick={() => onEnterWorkspace()}
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#0284C7] hover:bg-[#0369A1] text-white flex items-center gap-1.5 transition-colors shadow-lg shadow-[#0284C7]/25 cursor-pointer"
             >
-              <span>Enter Codolio Portfolio</span>
+              <span>Enter SkillLoop Workspace</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -806,7 +806,7 @@ export const SkylineHomePage: React.FC<SkylineHomePageProps> = ({
                   <h3 className="font-bold text-sm text-[#F8FAFC] truncate">
                     {profile.name}
                   </h3>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2cbb5d]" title="Verified Active Candidate" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#2cbb5d]" title="Sample candidate" />
                 </div>
                 <p className="text-[11px] font-mono text-[#94A3B8] truncate">
                   @{profile.handle}
@@ -840,11 +840,11 @@ export const SkylineHomePage: React.FC<SkylineHomePageProps> = ({
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#38BDF8] animate-pulse" />
                 <span className="text-[11px] font-mono uppercase text-[#94A3B8] font-bold tracking-wider">
-                  Hiring Readiness
+                  Sample Benchmark
                 </span>
               </div>
               <span className="text-xs font-mono font-bold text-[#38BDF8] px-2 py-0.5 rounded bg-[#38BDF8]/10 border border-[#38BDF8]/20">
-                {readinessPercentage}% Match
+                {readinessPercentage ? `${readinessPercentage}% example` : 'Run analysis'}
               </span>
             </div>
 

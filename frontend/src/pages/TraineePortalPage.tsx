@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Briefcase, BookOpen, Clock3, FileText, Target, UploadCloud } from 'lucide-react';
+import { Briefcase, BookOpen, CheckSquare, Clock3, FileText, Target, UploadCloud } from 'lucide-react';
 import { EmploymentService, TrainingService } from '../services/modules';
-import { EmploymentOutcome, Enrollment, FollowUpRecord, SavedResumeRecord, UserSummary } from '../types/api';
+import { ActiveRoleGapContext, EmploymentOutcome, Enrollment, FollowUpRecord, SavedResumeRecord, UserSummary } from '../types/api';
 
 interface Props {
   currentUser: UserSummary | null;
   savedResume?: SavedResumeRecord | null;
   readinessPercentage: number;
+  activeRoleGap?: ActiveRoleGapContext | null;
   onNavigateToResume: () => void;
   onNavigateToGap: () => void;
   onNavigateToJdMatcher: () => void;
+  onNavigateToSheet?: () => void;
   onOpenLogin: () => void;
 }
 
@@ -19,7 +21,7 @@ const LABELS = {
   kn: { followUp: 'ಮುಂದಿನ ಪ್ರತಿಕ್ರಿಯೆ', status: 'ಉದ್ಯೋಗ ಸ್ಥಿತಿ', save: 'ನವೀಕರಣ ಉಳಿಸಿ', organization: 'ಸಂಸ್ಥೆ', role: 'ಉದ್ಯೋಗ ಪಾತ್ರ' },
 };
 
-export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, onNavigateToResume, onNavigateToGap, onNavigateToJdMatcher, onOpenLogin }) => {
+export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, readinessPercentage, activeRoleGap, onNavigateToResume, onNavigateToGap, onNavigateToJdMatcher, onNavigateToSheet, onOpenLogin }) => {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [outcomes, setOutcomes] = useState<EmploymentOutcome[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpRecord[]>([]);
@@ -91,15 +93,16 @@ export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, o
     {notice && <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm">{notice}</div>}
     {loading && <p className="text-sm text-neutral-400">Loading your records…</p>}
 
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Resume quality</div><div className="text-3xl font-bold text-emerald-400 mt-1">{savedResume?.qualityScore ?? 0}%</div><p className="text-[11px] text-neutral-400 mt-1">Structure and completeness checks</p></div>
+    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Resume quality</div><div className="text-3xl font-bold text-emerald-400 mt-1">{savedResume?.qualityScore ?? 0}%</div><p className="text-[11px] text-neutral-400 mt-1">Structure &amp; ATS checks</p></div>
+      <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Role readiness</div><div className="text-3xl font-bold text-sky-400 mt-1">{readinessPercentage}%</div><p className="text-[11px] text-neutral-400 mt-1">{activeRoleGap ? `${activeRoleGap.company} · ${activeRoleGap.roleTitle}` : 'Run Job Role Matching'}</p></div>
       <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Skills detected</div><div className="text-3xl font-bold text-sky-400 mt-1">{skills.length}</div><p className="text-[11px] text-neutral-400 mt-1">From your saved resume</p></div>
       <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Courses</div><div className="text-3xl font-bold text-purple-400 mt-1">{enrollments.length}</div><p className="text-[11px] text-neutral-400 mt-1">Linked enrollments</p></div>
       <div className="bg-[#111111] border border-white/10 rounded-2xl p-4"><div className="text-xs font-mono text-neutral-400 uppercase">Follow-ups due</div><div className="text-3xl font-bold text-amber-400 mt-1">{pending.length}</div><p className="text-[11px] text-neutral-400 mt-1">Awaiting response</p></div>
     </div>
 
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <section className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4"><h2 className="font-semibold flex items-center gap-2"><FileText className="w-4 h-4 text-sky-400" /> Saved resume</h2>{savedResume ? <><p className="text-sm text-neutral-300">{savedResume.fileName}</p><div className="flex flex-wrap gap-2">{skills.map(skill => <span key={skill} className="px-2.5 py-1 rounded-lg text-xs bg-sky-500/15 border border-sky-500/30 text-sky-300">{skill}</span>)}</div></> : <p className="text-sm text-neutral-400">No resume uploaded yet.</p>}<div className="flex gap-4 text-xs"><button onClick={onNavigateToGap} className="text-sky-400">Compare with an employer role</button><button onClick={onNavigateToJdMatcher} className="text-emerald-400">Scan a job description</button></div></section>
+      <section className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4"><h2 className="font-semibold flex items-center gap-2"><FileText className="w-4 h-4 text-sky-400" /> Saved resume</h2>{savedResume ? <><p className="text-sm text-neutral-300">{savedResume.fileName}</p><div className="flex flex-wrap gap-2">{skills.map(skill => <span key={skill} className="px-2.5 py-1 rounded-lg text-xs bg-sky-500/15 border border-sky-500/30 text-sky-300">{skill}</span>)}</div></> : <p className="text-sm text-neutral-400">No resume uploaded yet.</p>}<div className="flex flex-wrap gap-4 text-xs"><button onClick={onNavigateToJdMatcher} className="text-emerald-400">Match company or JD</button><button onClick={onNavigateToGap} className="text-sky-400">View skill-gap report</button>{onNavigateToSheet && <button onClick={onNavigateToSheet} className="text-purple-400 flex items-center gap-1"><CheckSquare className="w-3.5 h-3.5" />Bridge roadmap</button>}</div></section>
       <section className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4"><h2 className="font-semibold flex items-center gap-2"><BookOpen className="w-4 h-4 text-emerald-400" /> Training history</h2>{enrollments.length ? enrollments.map(item => <div key={item.id} className="p-3 rounded-xl bg-[#0A0A0A] border border-white/5 text-sm"><div className="font-medium">{item.batch?.course?.title || 'Course'}</div><div className="text-xs text-neutral-400 mt-1">{item.batch?.code} · {item.status} · Attendance {item.attendancePercentage ?? 0}%</div></div>) : <p className="text-sm text-neutral-400">No course enrollment yet. Institute staff can assign you to a batch.</p>}</section>
     </div>
 

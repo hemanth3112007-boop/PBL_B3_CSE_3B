@@ -20,11 +20,13 @@ import { OutcomesTrackerPage } from './pages/OutcomesTrackerPage';
 import { AnalyticsHubPage } from './pages/AnalyticsHubPage';
 import { TraineePortalPage } from './pages/TraineePortalPage';
 import { AdminPortalPage } from './pages/AdminPortalPage';
+import { AdminResumeIntelligencePage } from './pages/AdminResumeIntelligencePage';
+import { SignInPage } from './pages/SignInPage';
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
 import { AuthService, SkillsService, LearningProgressService } from './services/modules';
-import { UserSummary, SavedResumeRecord } from './types/api';
+import { UserSummary, SavedResumeRecord, ActiveRoleGapContext, ProgressStatus } from './types/api';
 import { CheckCircle2, Zap } from 'lucide-react';
 
 export default function App() {
@@ -68,8 +70,9 @@ export default function App() {
   const [targetRole, setTargetRole] = useState<TargetRole>(TARGET_ROLES[0]);
   const [sheetTopics, setSheetTopics] = useState<SheetTopic[]>(INITIAL_BRIDGE_TOPICS);
 
-  // Set of completed task IDs across the sheet tracker
-  const [completedTaskIds, setCompletedTaskIds] = useState<Set<string>>(new Set());
+  // 3-state learning progress map: taskId -> 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
+  const [taskProgress, setTaskProgress] = useState<Record<string, ProgressStatus>>({});
+  const [activeRoleGap, setActiveRoleGap] = useState<ActiveRoleGapContext | null>(null);
 
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isCardModalOpen, setIsCardModalOpen] = useState<boolean>(false);
@@ -194,12 +197,20 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser) {
-      setCompletedTaskIds(new Set());
+      setTaskProgress({});
+      setActiveRoleGap(null);
       return;
     }
     let active = true;
     LearningProgressService.getMine()
-      .then(items => { if (active) setCompletedTaskIds(new Set(items.filter(item => item.completed).map(item => item.taskId))); })
+      .then(items => {
+        if (!active) return;
+        const next: Record<string, ProgressStatus> = {};
+        items.forEach(item => {
+          next[item.taskId] = item.status || (item.completed ? 'COMPLETED' : 'NOT_STARTED');
+        });
+        setTaskProgress(next);
+      })
       .catch(err => showToast(err.message || 'Could not load learning progress'));
     return () => { active = false; };
   }, [currentUser]);
@@ -230,6 +241,8 @@ export default function App() {
   const handleLogout = () => {
     AuthService.logout();
     setCurrentUser(null);
+    setActiveRoleGap(null);
+    setTaskProgress({});
     setPortalMode('trainee');
     setActivePage('skyline');
     showToast('Signed out of session');
@@ -242,39 +255,42 @@ export default function App() {
     }, 2800);
   };
 
-  // Gap analysis calculation dynamically updated when tasks are checked or role is switched
+  // Real readiness percentage from active skill-gap analysis (0% until resume + role analyzed)
+  const realReadinessPercentage = activeRoleGap ? Math.round(activeRoleGap.result.matchPercentage) : 0;
+
+  // Keep legacy gapAnalysis only for RecruiterCardModal compatibility
+  const completedTaskIds = useMemo(
+    () => new Set(Object.entries(taskProgress).filter(([, s]) => s === 'COMPLETED').map(([id]) => id)),
+    [taskProgress]
+  );
   const gapAnalysis = useMemo(() => {
     return evaluateProfileGap(profile, targetRole, completedTaskIds, sheetTopics);
   }, [profile, targetRole, completedTaskIds, sheetTopics]);
 
-  // Handle task toggling
-  const handleToggleTask = async (taskId: string) => {
+  const handleSetTaskStatus = async (taskId: string, status: ProgressStatus) => {
     if (!currentUser) { setIsLoginModalOpen(true); return; }
-    const completed = !completedTaskIds.has(taskId);
-    setCompletedTaskIds(prev => {
-      const next = new Set(prev);
-      if (completed) next.add(taskId); else next.delete(taskId);
-      return next;
-    });
+    const prevStatus = taskProgress[taskId] || 'NOT_STARTED';
+    setTaskProgress(prev => ({ ...prev, [taskId]: status }));
     try {
-      await LearningProgressService.setCompleted(taskId, completed);
-      showToast(completed ? 'Learning task saved' : 'Learning task reopened');
+      await LearningProgressService.setStatus(taskId, status);
+      const label = status === 'COMPLETED' ? 'Completed' : status === 'IN_PROGRESS' ? 'In Progress' : 'Not Started';
+      showToast(`Roadmap task marked: ${label}`);
     } catch (err: any) {
-      setCompletedTaskIds(prev => {
-        const next = new Set(prev);
-        if (completed) next.delete(taskId); else next.add(taskId);
-        return next;
-      });
+      setTaskProgress(prev => ({ ...prev, [taskId]: prevStatus }));
       showToast(err?.message || 'Could not save learning task');
     }
   };
 
-  // Handle simulated platform sync
+  // Handle platform sync
   const handleRefreshSync = () => {
     setIsSyncing(true);
     Promise.all([AuthService.getProfile(), LearningProgressService.getMine()])
       .then(([, items]) => {
-        setCompletedTaskIds(new Set(items.filter(item => item.completed).map(item => item.taskId)));
+        const next: Record<string, ProgressStatus> = {};
+        items.forEach(item => {
+          next[item.taskId] = item.status || (item.completed ? 'COMPLETED' : 'NOT_STARTED');
+        });
+        setTaskProgress(next);
         showToast('SkillLoop data refreshed');
       })
       .catch((err) => showToast(err.message || 'Refresh failed'))
@@ -296,14 +312,14 @@ export default function App() {
       }`}
     >
       {/* 1. Persistent Left Navigation Sidebar Router */}
-      {activePage !== 'skyline' && <Sidebar
+      {activePage !== 'skyline' && activePage !== 'signin' && <Sidebar
         activePage={activePage}
         onNavigate={(page) => {
-          if (page === 'skyline') setActivePage(page);
-          else if (!currentUser) setIsLoginModalOpen(true);
+          if (page === 'skyline' || page === 'signin') setActivePage(page);
+          else if (!currentUser) setActivePage('signin');
           else setActivePage(page);
         }}
-        readinessPercentage={gapAnalysis.readinessPercentage}
+        readinessPercentage={realReadinessPercentage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         portalMode={portalMode}
@@ -312,7 +328,7 @@ export default function App() {
 
       {/* 2. Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen relative">
-        {activePage !== 'skyline' && (
+        {activePage !== 'skyline' && activePage !== 'signin' && (
           <TopHeader
             activePage={activePage}
             targetRole={targetRole}
@@ -327,7 +343,10 @@ export default function App() {
             theme={theme}
             onToggleTheme={handleToggleTheme}
             currentUser={currentUser}
-            onOpenLoginModal={() => setIsLoginModalOpen(true)}
+            onOpenLoginModal={() => {
+              if (currentUser) setIsLoginModalOpen(true);
+              else setActivePage('signin');
+            }}
           />
         )}
 
@@ -338,17 +357,26 @@ export default function App() {
           }`}
         >
           <div className="flex-1">
+            {activePage === 'signin' && (
+              <SignInPage
+                theme={theme}
+                onToggleTheme={handleToggleTheme}
+                onBackToCampus={() => setActivePage('skyline')}
+                onSignInSuccess={handleLoginSuccess}
+              />
+            )}
+
             {activePage === 'skyline' && (
               <SkylineHomePage
                 theme={theme}
                 onToggleTheme={handleToggleTheme}
                 onEnterWorkspace={(roleId) => {
                   if (roleId) handleSelectRoleById(roleId);
-                  if (!currentUser) setIsLoginModalOpen(true);
+                  if (!currentUser) setActivePage('signin');
                   else setActivePage(currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF' ? 'analytics-hub' : 'trainee-hub');
                 }}
                 onSelectRole={handleSelectRoleById}
-                readinessPercentage={currentUser ? 0 : gapAnalysis.readinessPercentage}
+                readinessPercentage={realReadinessPercentage}
                 profile={profile}
                 targetRole={targetRole}
               />
@@ -356,37 +384,47 @@ export default function App() {
 
             {activePage === 'portfolio' && (
               <PortfolioPage
-                profile={profile}
-                targetRole={targetRole}
-                readinessPercentage={gapAnalysis.readinessPercentage}
+                currentUser={currentUser}
+                savedResume={savedResume}
+                activeRoleGap={activeRoleGap}
+                taskProgress={taskProgress}
+                readinessPercentage={realReadinessPercentage}
                 onOpenCardModal={() => setIsCardModalOpen(true)}
                 onNavigateToGapEngine={() => setActivePage('gap-engine')}
+                onNavigateToResume={() => setActivePage('resume-checker')}
               />
             )}
 
             {activePage === 'gap-engine' && (
               <SkillGapPage
+                savedResume={savedResume}
+                activeRoleGap={activeRoleGap}
+                onGapAnalyzed={(ctx) => setActiveRoleGap(ctx)}
                 onNavigateToSheet={() => setActivePage('sheet-tracker')}
                 onNavigateToResume={() => setActivePage('resume-checker')}
+                onNavigateToJdMatcher={() => setActivePage('jd-matcher')}
               />
             )}
 
             {activePage === 'sheet-tracker' && (
               <SheetTrackerPage
                 topics={sheetTopics}
-                completedTaskIds={completedTaskIds}
-                onToggleTask={handleToggleTask}
-                targetRole={targetRole}
-                readinessPercentage={gapAnalysis.readinessPercentage}
+                taskProgress={taskProgress}
+                onSetTaskStatus={handleSetTaskStatus}
+                missingSkills={activeRoleGap?.result.missingSkills ?? []}
+                targetRoleLabel={activeRoleGap ? `${activeRoleGap.company} · ${activeRoleGap.roleTitle}` : undefined}
+                readinessPercentage={realReadinessPercentage}
+                onNavigateToJdMatcher={() => setActivePage('jd-matcher')}
               />
             )}
 
             {activePage === 'jd-matcher' && (
               <JdMatcherPage
-                profile={profile}
-                targetRole={targetRole}
-                readinessPercentage={gapAnalysis.readinessPercentage}
-                onOpenCardModal={() => setIsCardModalOpen(true)}
+                savedResume={savedResume}
+                activeRoleGap={activeRoleGap}
+                onGapAnalyzed={(ctx) => setActiveRoleGap(ctx)}
+                onNavigateToGap={() => setActivePage('gap-engine')}
+                onNavigateToResume={() => setActivePage('resume-checker')}
               />
             )}
 
@@ -394,10 +432,12 @@ export default function App() {
               <TraineePortalPage
                 currentUser={currentUser}
                 savedResume={savedResume}
-                readinessPercentage={currentUser && !savedResume ? 0 : gapAnalysis.readinessPercentage}
+                readinessPercentage={realReadinessPercentage}
+                activeRoleGap={activeRoleGap}
                 onNavigateToResume={() => setActivePage('resume-checker')}
                 onNavigateToGap={() => setActivePage('gap-engine')}
                 onNavigateToJdMatcher={() => setActivePage('jd-matcher')}
+                onNavigateToSheet={() => setActivePage('sheet-tracker')}
                 onOpenLogin={() => setIsLoginModalOpen(true)}
               />
             )}
@@ -405,8 +445,12 @@ export default function App() {
             {activePage === 'admin-hub' && (
               <AdminPortalPage
                 currentUser={currentUser}
-                onOpenLogin={() => setIsLoginModalOpen(true)}
+                onOpenLogin={() => setActivePage('signin')}
               />
+            )}
+
+            {activePage === 'admin-resume-intel' && (
+              <AdminResumeIntelligencePage />
             )}
 
             {activePage === 'resume-checker' && (
@@ -419,20 +463,20 @@ export default function App() {
             {activePage === 'outcomes-tracker' && (
               <OutcomesTrackerPage
                 currentUser={currentUser}
-                onOpenLogin={() => setIsLoginModalOpen(true)}
+                onOpenLogin={() => setActivePage('signin')}
               />
             )}
 
             {activePage === 'analytics-hub' && (
               <AnalyticsHubPage
                 currentUser={currentUser}
-                onOpenLogin={() => setIsLoginModalOpen(true)}
+                onOpenLogin={() => setActivePage('signin')}
               />
             )}
           </div>
 
           {/* Really Wide Modrinth-Style Footer on Other Pages */}
-          {activePage !== 'skyline' && (
+          {activePage !== 'skyline' && activePage !== 'signin' && (
             <WideFooter
               targetRole={targetRole}
               targetRoles={TARGET_ROLES}
@@ -458,7 +502,7 @@ export default function App() {
         onClose={() => setIsCardModalOpen(false)}
         profile={profile}
         targetRole={targetRole}
-        readinessPercentage={gapAnalysis.readinessPercentage}
+        readinessPercentage={realReadinessPercentage}
       />
 
       {/* Spring Boot Authentication Modal */}

@@ -372,3 +372,21 @@ export interface CompanyRoleIntelResult {
   requiredSkills: string[];
   jobDescriptionText: string;
 }
+
+export type ProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface LearningProgressItem {
+  taskId: string;
+  completed: boolean;
+  status: ProgressStatus;
+}
+
+export interface ActiveRoleGapContext {
+  company: string;
+  roleTitle: string;
+  sourceType?: string;
+  sourceUrl?: string;
+  jobDescriptionText?: string;
+  requiredSkills: string[];
+  result: SkillGapResult;
+}

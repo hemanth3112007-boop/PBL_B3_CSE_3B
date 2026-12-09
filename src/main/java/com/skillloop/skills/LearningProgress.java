@@ -6,6 +6,12 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "learning_progress", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "task_id"}))
 public class LearningProgress {
+    public enum ProgressStatus {
+        NOT_STARTED,
+        IN_PROGRESS,
+        COMPLETED
+    }
+
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(name = "user_id", nullable = false)
@@ -14,6 +20,9 @@ public class LearningProgress {
     private String taskId;
     @Column(nullable = false)
     private boolean completed;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private ProgressStatus status = ProgressStatus.NOT_STARTED;
     @Column(nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -24,6 +33,8 @@ public class LearningProgress {
     public void setTaskId(String taskId) { this.taskId = taskId; }
     public boolean isCompleted() { return completed; }
     public void setCompleted(boolean completed) { this.completed = completed; }
+    public ProgressStatus getStatus() { return status; }
+    public void setStatus(ProgressStatus status) { this.status = status; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

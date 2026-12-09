@@ -73,15 +73,28 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   const [isFetchingRole, setIsFetchingRole] = useState(false);
   const [companyIntel, setCompanyIntel] = useState<CompanyRoleIntelResult | null>(null);
 
-  // Editable corrections for saved resume
+  // Editable corrections for saved resume (all 8 backend-supported fields)
+  const [editableName, setEditableName] = useState(savedResume?.candidateName || '');
+  const [editableEmail, setEditableEmail] = useState(savedResume?.candidateEmail || '');
+  const [editablePhone, setEditablePhone] = useState(savedResume?.candidatePhone || '');
   const [editableSkills, setEditableSkills] = useState(savedResume?.extractedSkillsCsv || '');
   const [editableEducation, setEditableEducation] = useState(savedResume?.educationSummary || '');
+  const [editableExperience, setEditableExperience] = useState(savedResume?.experienceSummary || '');
+  const [editableProjects, setEditableProjects] = useState(savedResume?.projectsSummary || '');
+  const [editableCertifications, setEditableCertifications] = useState(savedResume?.certificationsSummary || '');
+  const [isSavingCorrections, setIsSavingCorrections] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (savedResume) {
+      setEditableName(savedResume.candidateName || '');
+      setEditableEmail(savedResume.candidateEmail || '');
+      setEditablePhone(savedResume.candidatePhone || '');
       setEditableSkills(savedResume.extractedSkillsCsv || '');
       setEditableEducation(savedResume.educationSummary || '');
+      setEditableExperience(savedResume.experienceSummary || '');
+      setEditableProjects(savedResume.projectsSummary || '');
+      setEditableCertifications(savedResume.certificationsSummary || '');
     }
   }, [savedResume]);
 
@@ -174,16 +187,26 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   };
 
   const handleSaveCorrections = async () => {
+    setIsSavingCorrections(true);
+    setErrorMsg(null);
     try {
       await SkillsService.updateMyResume({
+        candidateName: editableName,
+        candidateEmail: editableEmail,
+        candidatePhone: editablePhone,
         extractedSkillsCsv: editableSkills,
         educationSummary: editableEducation,
+        experienceSummary: editableExperience,
+        projectsSummary: editableProjects,
+        certificationsSummary: editableCertifications,
       });
       setSavedNotice('Extracted resume details saved to your profile!');
       if (onResumeUpdated) onResumeUpdated();
       setTimeout(() => setSavedNotice(null), 3000);
     } catch {
       setErrorMsg('Sign in to save resume corrections to your database profile.');
+    } finally {
+      setIsSavingCorrections(false);
     }
   };
 
@@ -209,7 +232,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
         <div>
           <div className="flex items-center gap-2 text-xs font-mono text-sky-400 uppercase tracking-wider mb-1">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>06 // AI Resume Upload & ATS Skill-Gap Checker</span>
+            <span>02 // AI Resume Upload & ATS Completeness Checker</span>
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight">
             Resume Upload, Skill Extraction & JD Alignment
@@ -596,32 +619,6 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                 ))}
               </div>
 
-              <div className="pt-3 border-t border-white/10 space-y-2">
-                <div className="text-[11px] font-mono text-sky-400 uppercase">Review & Correct Extracted Info</div>
-                <input
-                  type="text"
-                  value={editableSkills}
-                  onChange={(e) => setEditableSkills(e.target.value)}
-                  placeholder="Edit extracted skills (comma-separated)"
-                  className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
-                />
-                <input
-                  type="text"
-                  value={editableEducation}
-                  onChange={(e) => setEditableEducation(e.target.value)}
-                  placeholder="Edit education summary"
-                  className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveCorrections}
-                  className="w-full py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-medium"
-                >
-                  Save Corrections to My Profile
-                </button>
-                {savedNotice && <p className="text-[11px] text-emerald-400">{savedNotice}</p>}
-              </div>
-
               <div className="pt-3 border-t border-white/10">
                 <div className="text-[11px] font-mono text-neutral-500 uppercase mb-1.5">Extracted Text Preview</div>
                 <pre className="text-[11px] text-neutral-400 bg-[#0A0A0A] p-3 rounded-xl border border-white/5 max-h-40 overflow-y-auto whitespace-pre-wrap font-mono">
@@ -629,6 +626,105 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                 </pre>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent Saved Resume Review & Corrections Card */}
+      {savedResume && (
+        <div className="bg-[#111111] border border-white/10 rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-mono text-sky-400 uppercase tracking-wider">Saved Resume Profile</div>
+              <h2 className="text-lg font-bold text-white mt-0.5">
+                {savedResume.fileName} · ATS Completeness {savedResume.qualityScore ?? 0}%
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveCorrections}
+              disabled={isSavingCorrections}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black text-xs font-semibold"
+            >
+              {isSavingCorrections ? 'Saving…' : 'Save Corrections to My Profile'}
+            </button>
+          </div>
+          {savedNotice && <p className="text-xs text-emerald-400">{savedNotice}</p>}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <label className="space-y-1 text-neutral-400">
+              <span>Candidate Name</span>
+              <input
+                type="text"
+                value={editableName}
+                onChange={(e) => setEditableName(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 text-neutral-400">
+              <span>Email</span>
+              <input
+                type="text"
+                value={editableEmail}
+                onChange={(e) => setEditableEmail(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 text-neutral-400">
+              <span>Phone</span>
+              <input
+                type="text"
+                value={editablePhone}
+                onChange={(e) => setEditablePhone(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+          <label className="block space-y-1 text-xs text-neutral-400">
+            <span>Extracted Skills (comma-separated)</span>
+            <input
+              type="text"
+              value={editableSkills}
+              onChange={(e) => setEditableSkills(e.target.value)}
+              className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white font-mono"
+            />
+          </label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <label className="space-y-1 text-neutral-400">
+              <span>Education Summary</span>
+              <textarea
+                rows={2}
+                value={editableEducation}
+                onChange={(e) => setEditableEducation(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 text-neutral-400">
+              <span>Experience / Internship Summary</span>
+              <textarea
+                rows={2}
+                value={editableExperience}
+                onChange={(e) => setEditableExperience(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 text-neutral-400">
+              <span>Projects Summary</span>
+              <textarea
+                rows={2}
+                value={editableProjects}
+                onChange={(e) => setEditableProjects(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1 text-neutral-400">
+              <span>Certifications Summary</span>
+              <textarea
+                rows={2}
+                value={editableCertifications}
+                onChange={(e) => setEditableCertifications(e.target.value)}
+                className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white"
+              />
+            </label>
           </div>
         </div>
       )}

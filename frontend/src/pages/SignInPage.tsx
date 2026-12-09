@@ -1,64 +1,100 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Eye,
-  EyeOff,
   Lock,
   Mail,
   Moon,
+  Shield,
   Sun,
+  User,
+  UserPlus,
 } from 'lucide-react';
-import { DeveloperProfile } from '../data/mockProfiles';
 import { AuthService } from '../services/modules';
-import { ApiRequestError } from '../types/api';
+import { ApiRequestError, UserSummary } from '../types/api';
 
 interface SignInPageProps {
-  profile: DeveloperProfile;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onBackToCampus: () => void;
-  onSignInSuccess: (emailOrHandle: string) => void;
+  onSignInSuccess: (user: UserSummary) => void;
 }
 
+const DEMO_PROFILES = [
+  {
+    name: 'Dhanush CS',
+    roleLabel: 'Trainee Demo (Pre-seeded)',
+    username: 'dhanush',
+    password: 'trainee123',
+    accent: 'text-amber-400',
+  },
+  {
+    name: 'Hemanth V',
+    roleLabel: 'Lead Analyst (Admin)',
+    username: 'hemanth',
+    password: 'hemanth123',
+    accent: 'text-sky-400',
+  },
+  {
+    name: 'Administrator',
+    roleLabel: 'System Admin',
+    username: 'admin',
+    password: 'admin123',
+    accent: 'text-emerald-400',
+  },
+  {
+    name: 'TCS Talent',
+    roleLabel: 'Employer / Recruiter',
+    username: 'tcs_recruiter',
+    password: 'employer123',
+    accent: 'text-purple-400',
+  },
+];
+
 export const SignInPage: React.FC<SignInPageProps> = ({
-  profile,
   theme,
   onToggleTheme,
   onBackToCampus,
   onSignInSuccess,
 }) => {
-  const [identifier, setIdentifier] = useState<string>(`${profile.handle}@deltaspec.dev`);
-  const [password, setPassword] = useState<string>('DeltaSpec#2026');
-  const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [rememberSession, setRememberSession] = useState<boolean>(true);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-
-    const trimmedId = identifier.trim();
-    if (!trimmedId) {
-      setErrorMessage('Please enter your handle or email address.');
-      return;
-    }
-    if (!password.trim() || password.trim().length < 4) {
-      setErrorMessage('Please enter a password (at least 4 characters).');
-      return;
-    }
-
     setIsSubmitting(true);
+
     try {
-      await AuthService.login({
-        username: trimmedId,
-        password,
-      });
-      if (!rememberSession && typeof window !== 'undefined') {
-        localStorage.removeItem('auth_token');
+      if (mode === 'register') {
+        const regRes = await AuthService.register({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          username: username.trim(),
+          password,
+        });
+        if (!regRes?.token) {
+          setErrorMessage('Registration failed. Please check your details.');
+          return;
+        }
+      } else {
+        const loginRes = await AuthService.login({
+          username: username.trim(),
+          password,
+        });
+        if (!loginRes?.token) {
+          setErrorMessage('Authentication failed. Please verify your credentials.');
+          return;
+        }
       }
-      onSignInSuccess(trimmedId);
+      const profile = await AuthService.getProfile();
+      onSignInSuccess(profile);
     } catch (err: unknown) {
       if (err instanceof ApiRequestError) {
         setErrorMessage(err.message);
@@ -70,15 +106,16 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     }
   };
 
-  const handleUseDemoAccount = () => {
-    setIdentifier(`${profile.handle}@deltaspec.dev`);
-    setPassword('DeltaSpec#2026');
+  const handleQuickFill = (demoUser: string, demoPass: string) => {
+    setMode('login');
+    setUsername(demoUser);
+    setPassword(demoPass);
     setErrorMessage(null);
   };
 
   return (
     <div className="w-full min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] px-6 sm:px-9 py-6 sm:py-10 flex flex-col justify-between transition-colors duration-200">
-      {/* Top Minimal Bar */}
+      {/* Top Bar */}
       <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-4">
         <button
           type="button"
@@ -86,18 +123,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-mono bg-[#0A0A0A] hover:bg-[#141414] border border-white/10 text-[#CBD5E1] hover:text-[#F8FAFC] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-[#38BDF8]" />
-          <span>Back to Tech Park Campus</span>
+          <span>Back to 3D Campus</span>
         </button>
 
         <div className="flex items-center gap-2.5">
           <span className="hidden sm:inline-block font-bold text-sm tracking-tight text-[#F8FAFC]">
-            DeltaSpec
+            SkillLoop AI
           </span>
           <button
             type="button"
             onClick={onToggleTheme}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs bg-[#0A0A0A] hover:bg-[#141414] border border-white/10 text-[#CBD5E1] hover:text-[#F8FAFC] transition-colors cursor-pointer"
-            title={`Switch to ${theme === 'light' ? 'Nocturnal (Dark)' : 'Daylight (Light)'} Mode`}
           >
             {theme === 'light' ? (
               <>
@@ -116,136 +152,176 @@ export const SignInPage: React.FC<SignInPageProps> = ({
 
       {/* Centered Auth Workspace Gate */}
       <div className="max-w-5xl w-full mx-auto my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* LEFT PANEL (5 cols): Brand Intro */}
-        <div className="lg:col-span-5 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 flex flex-col justify-center shadow-2xl">
+        {/* Left Panel: Platform Overview + 4 Demo Profiles */}
+        <div className="lg:col-span-5 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 flex flex-col justify-between shadow-2xl space-y-6">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight">
-              Unlock Your Engineering Telemetry
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 text-[11px] font-mono uppercase tracking-wider">
+              <Shield className="w-3.5 h-3.5" />
+              <span>SkillLoop AI Portal</span>
+            </div>
+            <h1 className="text-2xl font-bold text-[#F8FAFC] mt-4 tracking-tight">
+              Employment Outcomes &amp; Skill-Gap Intelligence
             </h1>
-            <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
-              Sign in to inspect your verified coding heatmap, 6-axis hiring bar audit, bridge sheet roadmap, and recruiter verification card.
+            <p className="text-sm text-neutral-400 mt-2 leading-relaxed">
+              Sign in with a demo profile, or create a fresh Trainee account starting at <span className="text-neutral-200 font-medium">0% readiness</span> that builds automatically when you upload your resume.
             </p>
+          </div>
+
+          <div className="pt-4 border-t border-white/10">
+            <p className="text-[11px] text-neutral-400 mb-2.5 font-mono uppercase tracking-wider">
+              1-Click Demo Profiles
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2 text-xs">
+              {DEMO_PROFILES.map((demo) => (
+                <button
+                  key={demo.username}
+                  type="button"
+                  onClick={() => handleQuickFill(demo.username, demo.password)}
+                  className="p-2.5 rounded-xl bg-[#141414] hover:bg-[#1C1C1C] border border-white/10 text-left transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <div>
+                    <div className={`font-semibold ${demo.accent}`}>{demo.name}</div>
+                    <div className="text-[11px] text-neutral-400">{demo.roleLabel}</div>
+                  </div>
+                  <span className="text-[10px] font-mono text-neutral-500">@{demo.username}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* RIGHT PANEL (7 cols): Sign-In Form */}
-        <div className="lg:col-span-7 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col justify-between shadow-2xl">
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] tracking-tight">
-                  Sign in to Portfolio
-                </h2>
-                <p className="text-xs text-[#94A3B8] mt-1">
-                  Enter your DeltaSpec candidate credentials to continue into the workspace.
-                </p>
-              </div>
+        {/* Right Panel: Sign In / New User Registration Form */}
+        <div className="lg:col-span-7 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col justify-center shadow-2xl">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#141414] border border-white/10 mb-6 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMessage(null);
+              }}
+              className={`py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                mode === 'login' ? 'bg-sky-500 text-black' : 'text-neutral-400 hover:text-white'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setErrorMessage(null);
+              }}
+              className={`py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                mode === 'register' ? 'bg-emerald-500 text-black' : 'text-neutral-400 hover:text-white'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>New User (Register)</span>
+            </button>
+          </div>
 
-              <button
-                type="button"
-                onClick={handleUseDemoAccount}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-[#141414] hover:bg-[#1E1E1E] border border-white/10 text-[#38BDF8] transition-colors cursor-pointer"
-              >
-                Fill Demo Account
-              </button>
+          <h2 className="text-xl font-bold text-[#F8FAFC]">
+            {mode === 'register' ? 'Create Your Fresh Trainee Account' : 'Sign In to Your Workspace'}
+          </h2>
+          <p className="text-xs text-neutral-400 mt-1 mb-5">
+            {mode === 'register'
+              ? 'Starts with a clean blank-slate profile until you upload your resume.'
+              : 'Trainees open the Trainee Portal; Staff & Admins open the Administrator Portal.'}
+          </p>
+
+          {errorMessage && (
+            <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Aarav Sharma"
+                    className="w-full bg-[#141414] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">Email</label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full bg-[#141414] border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                {mode === 'register' ? 'Username' : 'Username or Email'}
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={mode === 'register' ? 'Choose a username' : 'e.g. dhanush or admin'}
+                  className="w-full bg-[#141414] border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                />
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Email / Handle Input */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="signin-identifier"
-                  className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] font-semibold"
-                >
-                  Email or Developer Handle
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="signin-identifier"
-                    type="text"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="arjun_sys@deltaspec.dev"
-                    autoComplete="username"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#121212] border border-white/10 text-xs sm:text-sm font-mono text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8] transition-colors"
-                  />
-                </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-300 mb-1.5">Password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
+                <input
+                  type="password"
+                  required
+                  minLength={mode === 'register' ? 6 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'register' ? 'Minimum 6 characters' : 'Enter password'}
+                  className="w-full bg-[#141414] border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500/60"
+                />
               </div>
+            </div>
 
-              {/* Password Input */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="signin-password"
-                  className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] font-semibold"
-                >
-                  Workspace Passkey
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="signin-password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your passkey"
-                    autoComplete="current-password"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#121212] border border-white/10 text-xs sm:text-sm font-mono text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8] transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#38BDF8] transition-colors cursor-pointer"
-                    aria-label={showPassword ? 'Hide passkey' : 'Show passkey'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Session Option */}
-              <div className="flex items-center justify-between pt-1">
-                <label className="flex items-center gap-2 text-xs text-[#94A3B8] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberSession}
-                    onChange={(e) => setRememberSession(e.target.checked)}
-                    className="rounded border-white/20 bg-[#121212] accent-[#38BDF8] cursor-pointer"
-                  />
-                  <span>Keep session active across campus views</span>
-                </label>
-              </div>
-
-              {/* Error Alert */}
-              {errorMessage && (
-                <div className="p-3 rounded-xl bg-[#140D0D] border border-rose-500/30 text-xs font-mono text-rose-400">
-                  {errorMessage}
-                </div>
-              )}
-
-              {/* Submit Button */}
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-[#38BDF8] hover:bg-[#0EA5E9] disabled:opacity-60 text-[#050505] flex items-center justify-center gap-2 transition-colors shadow-lg shadow-[#38BDF8]/20 cursor-pointer"
-                >
-                  <span>{isSubmitting ? 'Verifying Credentials...' : 'Sign In & Enter Portfolio'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <div className="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-end gap-2 text-[11px] font-mono text-[#64748B]">
-            <span>Demo credentials pre-filled for instant access</span>
-          </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full py-3 rounded-xl font-semibold bg-sky-500 hover:bg-sky-400 text-black transition-colors disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>
+                {isSubmitting
+                  ? mode === 'register'
+                    ? 'Creating Fresh Profile…'
+                    : 'Signing In…'
+                  : mode === 'register'
+                  ? 'Create Blank Profile & Enter Portal'
+                  : 'Sign In & Enter Portal'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
         </div>
       </div>
 
-      {/* Subtle Bottom Attribution */}
-      <div className="max-w-5xl w-full mx-auto text-center text-[11px] font-mono text-[#64748B]">
-        DeltaSpec // Systems Code &amp; Enterprise Campus Telemetry
+      <div className="max-w-5xl w-full mx-auto text-center text-[11px] font-mono text-neutral-500">
+        SkillLoop AI · Group B3 · DSATM Bengaluru
       </div>
     </div>
   );

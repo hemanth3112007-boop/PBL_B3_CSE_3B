@@ -28,6 +28,8 @@ import {
   JobRequirement,
   SavedResumeRecord,
   CompanyRoleIntelResult,
+  LearningProgressItem,
+  ProgressStatus,
 } from '../types/api';
 import {
   normalizeAssessment,
@@ -363,12 +365,25 @@ export const AnalyticsService = {
 };
 
 export const LearningProgressService = {
-  getMine(): Promise<Array<{ taskId: string; completed: boolean }>> {
-    return apiRequest('/learning-progress/me');
+  getMine(): Promise<LearningProgressItem[]> {
+    return apiRequest<LearningProgressItem[]>('/learning-progress/me');
   },
-  setCompleted(taskId: string, completed: boolean): Promise<{ taskId: string; completed: boolean }> {
-    return apiRequest(`/learning-progress/me/${encodeURIComponent(taskId)}`, {
-      method: 'PUT', body: JSON.stringify({ completed }),
+  setCompleted(taskId: string, completed: boolean): Promise<LearningProgressItem> {
+    return apiRequest<LearningProgressItem>(`/learning-progress/me/${encodeURIComponent(taskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        completed,
+        status: completed ? 'COMPLETED' : 'NOT_STARTED',
+      }),
+    });
+  },
+  setStatus(taskId: string, status: ProgressStatus): Promise<LearningProgressItem> {
+    return apiRequest<LearningProgressItem>(`/learning-progress/me/${encodeURIComponent(taskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        completed: status === 'COMPLETED',
+        status,
+      }),
     });
   },
 };

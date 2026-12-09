@@ -17,13 +17,19 @@ public class LearningProgressController {
         this.repository = repository;
     }
 
-    public record ProgressItem(String taskId, boolean completed) {}
+    public record ProgressItem(String taskId, boolean completed, String status) {}
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ProgressItem>>> get(Authentication authentication) {
         Long userId = userId(authentication);
         List<ProgressItem> items = repository.findByUserId(userId).stream()
-                .map(p -> new ProgressItem(p.getTaskId(), p.isCompleted())).toList();
+                .map(p -> new ProgressItem(
+                        p.getTaskId(),
+                        p.isCompleted(),
+                        p.getStatus() != null ? p.getStatus().name()
+                                : (p.isCompleted() ? LearningProgress.ProgressStatus.COMPLETED.name()
+                                : LearningProgress.ProgressStatus.NOT_STARTED.name())))
+                .toList();
         return ResponseEntity.ok(ApiResponse.ok(items));
     }
 
@@ -39,10 +45,26 @@ public class LearningProgressController {
                 .orElseGet(LearningProgress::new);
         progress.setUserId(userId);
         progress.setTaskId(taskId);
-        progress.setCompleted(request.completed());
+
+        LearningProgress.ProgressStatus resolvedStatus;
+        if (request.status() != null && !request.status().isBlank()) {
+            try {
+                resolvedStatus = LearningProgress.ProgressStatus.valueOf(request.status().trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Invalid progress status. Use NOT_STARTED, IN_PROGRESS, or COMPLETED.");
+            }
+        } else {
+            resolvedStatus = request.completed()
+                    ? LearningProgress.ProgressStatus.COMPLETED
+                    : LearningProgress.ProgressStatus.NOT_STARTED;
+        }
+
+        progress.setStatus(resolvedStatus);
+        progress.setCompleted(resolvedStatus == LearningProgress.ProgressStatus.COMPLETED);
         progress.setUpdatedAt(LocalDateTime.now());
         repository.save(progress);
-        return ResponseEntity.ok(ApiResponse.ok(new ProgressItem(taskId, progress.isCompleted())));
+        return ResponseEntity.ok(ApiResponse.ok(
+                new ProgressItem(taskId, progress.isCompleted(), progress.getStatus().name())));
     }
 
     private Long userId(Authentication authentication) {

@@ -36,7 +36,14 @@ class PersonalApiIntegrationTest {
         }
         mvc.perform(put("/api/learning-progress/me/practice-1").header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"taskId\":\"practice-1\",\"completed\":true}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.completed").value(true));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completed").value(true))
+                .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+        mvc.perform(put("/api/learning-progress/me/practice-2").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"taskId\":\"practice-2\",\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completed").value(false))
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
         mvc.perform(get("/api/learning-progress/me").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].taskId").value("practice-1"));
         mvc.perform(post("/api/skill-gap/instant").header("Authorization", token)

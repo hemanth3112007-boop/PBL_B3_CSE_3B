@@ -18,8 +18,10 @@ export type PortalMode = 'trainee' | 'admin';
 
 export type PageId =
   | 'skyline'
+  | 'signin'
   | 'trainee-hub'
   | 'admin-hub'
+  | 'admin-resume-intel'
   | 'portfolio'
   | 'gap-engine'
   | 'sheet-tracker'
@@ -126,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: ShieldCheck,
     },
     {
-      id: 'resume-checker' as PageId,
+      id: 'admin-resume-intel' as PageId,
       number: '04',
       label: 'Resume Intelligence',
       subtitle: 'PDF / DOCX Skill Parser',

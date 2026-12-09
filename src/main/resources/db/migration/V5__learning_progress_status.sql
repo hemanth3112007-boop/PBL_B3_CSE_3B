@@ -1,0 +1,2 @@
+ALTER TABLE learning_progress ADD COLUMN status VARCHAR(30) NOT NULL DEFAULT 'NOT_STARTED';
+UPDATE learning_progress SET status = CASE WHEN completed = TRUE THEN 'COMPLETED' ELSE 'NOT_STARTED' END;

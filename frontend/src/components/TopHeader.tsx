@@ -96,10 +96,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           onClick={onRefreshSync}
           disabled={isSyncing}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs bg-[#141414] hover:bg-[#1E1E1E] border border-white/10 text-neutral-300 hover:text-[#F8FAFC] transition-colors cursor-pointer"
-          title="Simulate refreshing coding metrics from all 5 hubs"
+          title="Refresh SkillLoop data"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#38BDF8] ${isSyncing ? 'animate-spin' : ''}`} />
-          <span className="hidden md:inline font-mono text-[11px]">{isSyncing ? 'Syncing...' : 'Sync Hubs'}</span>
+          <span className="hidden md:inline font-mono text-[11px]">{isSyncing ? 'Refreshing...' : 'Refresh Data'}</span>
         </button>
 
         {/* Light Mode / Dark Mode Toggle Button */}

@@ -28,8 +28,24 @@ import {
   JobRequirement,
   SavedResumeRecord,
   CompanyRoleIntelResult,
+  LearningProgressItem,
+  ProgressStatus,
 } from '../types/api';
-import { normalizeSkillGapResult } from '../utils/normalizers';
+import {
+  normalizeAssessment,
+  normalizeBatch,
+  normalizeCourse,
+  normalizeCoursePerformance,
+  normalizeEmploymentOutcome,
+  normalizeEnrollment,
+  normalizeFollowUp,
+  normalizeLongitudinal,
+  normalizeOverview,
+  normalizeRecommendation,
+  normalizeSkillGapResult,
+  normalizeTrainee,
+  normalizeVerification,
+} from '../utils/normalizers';
 
 // 1. Authentication & User Profile Service
 export const AuthService = {
@@ -53,11 +69,7 @@ export const AuthService = {
     const userVal = credentials.usernameOrEmail || credentials.username || '';
     const data = await apiRequest<AuthLoginData>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({
-        username: userVal,
-        usernameOrEmail: userVal,
-        password: credentials.password,
-      }),
+      body: JSON.stringify({ usernameOrEmail: userVal, password: credentials.password }),
     });
     if (data?.token && typeof window !== 'undefined') {
       localStorage.setItem('auth_token', data.token);
@@ -80,27 +92,68 @@ export const AuthService = {
 // 2. Training Core Service (Courses, Batches, Trainees, Certifications)
 export const TrainingService = {
   async getCourses(): Promise<Course[]> {
-    return apiRequest<Course[]>('/courses');
+    const rows = await apiRequest<any[]>('/courses');
+    return rows.map(normalizeCourse);
   },
 
   async getBatches(): Promise<Batch[]> {
-    return apiRequest<Batch[]>('/batches');
+    const rows = await apiRequest<any[]>('/batches');
+    return rows.map(normalizeBatch);
   },
 
   async getTrainees(): Promise<Trainee[]> {
-    return apiRequest<Trainee[]>('/trainees');
+    const rows = await apiRequest<any[]>('/trainees');
+    return rows.map(normalizeTrainee);
+  },
+
+  async getMyTrainee(): Promise<Trainee> {
+    return normalizeTrainee(await apiRequest<any>('/trainees/me'));
+  },
+
+  async getMyEnrollments(): Promise<Enrollment[]> {
+    const rows = await apiRequest<any[]>('/enrollments/me');
+    return rows.map(normalizeEnrollment);
   },
 
   async getEnrollments(): Promise<Enrollment[]> {
-    return apiRequest<Enrollment[]>('/enrollments');
+    const rows = await apiRequest<any[]>('/enrollments');
+    return rows.map(normalizeEnrollment);
   },
 
-  async getAssessments(): Promise<Assessment[]> {
-    return apiRequest<Assessment[]>('/assessments');
+  async getAssessments(enrollmentId: number): Promise<Assessment[]> {
+    const rows = await apiRequest<any[]>(`/assessments/enrollment/${enrollmentId}`);
+    return rows.map(normalizeAssessment);
+  },
+
+  async createTrainee(payload: {
+    traineeCode: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    district?: string;
+    educationLevel?: string;
+    consentGiven: boolean;
+  }): Promise<Trainee> {
+    return normalizeTrainee(await apiRequest<any>('/trainees', { method: 'POST', body: JSON.stringify(payload) }));
+  },
+
+  async importTraineesCsv(file: File): Promise<Trainee[]> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const rows = await apiRequest<any[]>('/trainees/import-csv', { method: 'POST', body: formData });
+    return rows.map(normalizeTrainee);
+  },
+
+  async enrollTrainee(traineeId: number, batchId: number): Promise<Enrollment> {
+    return normalizeEnrollment(await apiRequest<any>('/enrollments', {
+      method: 'POST',
+      body: JSON.stringify({ traineeId, batchId }),
+    }));
   },
 
   async getCertifications(): Promise<Certification[]> {
-    return apiRequest<Certification[]>('/certifications');
+    return apiRequest<Certification[]>('/certifications/me');
   },
 
   async verifyPublicCertificate(certNo: string): Promise<PublicCertificateVerification> {
@@ -110,16 +163,55 @@ export const TrainingService = {
 
 // 3. Employment Intelligence Service
 export const EmploymentService = {
+  async getMyFollowUps(): Promise<FollowUpRecord[]> {
+    const rows = await apiRequest<any[]>('/follow-ups/me');
+    return rows.map(normalizeFollowUp);
+  },
+
+  async respondToFollowUp(id: number, payload: {
+    responseStatus: 'RESPONDED';
+    reportedStatus: string;
+    currentJobRole?: string;
+    currentOrganization?: string;
+    currentSalaryBand?: string;
+  }): Promise<FollowUpRecord> {
+    return normalizeFollowUp(await apiRequest<any>(`/follow-ups/${id}/respond`, {
+      method: 'POST', body: JSON.stringify(payload),
+    }));
+  },
+  async getMyOutcomes(): Promise<EmploymentOutcome[]> {
+    const rows = await apiRequest<any[]>('/employment/me');
+    return rows.map(normalizeEmploymentOutcome);
+  },
+
+  async recordMyOutcome(payload: {
+    status: string;
+    organization?: string;
+    jobRole?: string;
+    salaryBand?: string;
+    jobRelevance?: string;
+    courseId?: number;
+  }): Promise<EmploymentOutcome> {
+    const row = await apiRequest<any>('/employment/me', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return normalizeEmploymentOutcome(row);
+  },
+
   async getOutcomes(): Promise<EmploymentOutcome[]> {
-    return apiRequest<EmploymentOutcome[]>('/employment');
+    const rows = await apiRequest<any[]>('/employment');
+    return rows.map(normalizeEmploymentOutcome);
   },
 
   async getFollowUps(): Promise<FollowUpRecord[]> {
-    return apiRequest<FollowUpRecord[]>('/follow-ups');
+    const rows = await apiRequest<any[]>('/follow-ups');
+    return rows.map(normalizeFollowUp);
   },
 
   async getVerifications(): Promise<EmploymentVerification[]> {
-    return apiRequest<EmploymentVerification[]>('/verifications');
+    const rows = await apiRequest<any[]>('/verifications');
+    return rows.map(normalizeVerification);
   },
 
   async reviewVerification(
@@ -127,10 +219,16 @@ export const EmploymentService = {
     verificationStatus: 'VERIFIED' | 'FLAGGED_CONFLICT' | 'REJECTED',
     reviewNotes: string
   ): Promise<EmploymentVerification> {
-    return apiRequest<EmploymentVerification>(`/verifications/${id}/review`, {
+    const row = await apiRequest<any>(`/verifications/${id}/review`, {
       method: 'PUT',
-      body: JSON.stringify({ verificationStatus, reviewNotes }),
+      body: JSON.stringify({
+        status: verificationStatus === 'FLAGGED_CONFLICT' ? 'CONFLICT_DETECTED' : verificationStatus,
+        conflictFlag: verificationStatus === 'FLAGGED_CONFLICT',
+        conflictDetails: verificationStatus === 'FLAGGED_CONFLICT' ? reviewNotes : undefined,
+        verificationNotes: reviewNotes,
+      }),
     });
+    return normalizeVerification(row);
   },
 };
 
@@ -202,10 +300,26 @@ export const SkillsService = {
     status?: CurriculumStatus;
   }): Promise<CurriculumRecommendation[]> {
     const params = new URLSearchParams();
-    if (filters?.actionType) params.append('actionType', filters.actionType);
     if (filters?.status) params.append('status', filters.status);
     const query = params.toString() ? `?${params.toString()}` : '';
-    return apiRequest<CurriculumRecommendation[]>(`/recommendations${query}`);
+    const rows = await apiRequest<any[]>(`/recommendations${query}`);
+    const normalized = rows.map(normalizeRecommendation);
+    return filters?.actionType ? normalized.filter(row => row.actionType === filters.actionType) : normalized;
+  },
+
+  async createRecommendation(payload: {
+    courseId: number; title: string; actionType: CurriculumActionType;
+    justification: string; suggestedTopics: string; targetCohort: string; hypothesisNote: string;
+  }): Promise<CurriculumRecommendation> {
+    return normalizeRecommendation(await apiRequest<any>('/recommendations', {
+      method: 'POST', body: JSON.stringify(payload),
+    }));
+  },
+
+  async recordCohortResult(id: number, measuredOutcomeResult: string): Promise<CurriculumRecommendation> {
+    return normalizeRecommendation(await apiRequest<any>(`/recommendations/${id}/cohort-result`, {
+      method: 'PUT', body: JSON.stringify({ measuredOutcomeResult }),
+    }));
   },
 
   async updateRecommendationStatus(
@@ -213,21 +327,23 @@ export const SkillsService = {
     status: CurriculumStatus,
     reviewNotes: string
   ): Promise<CurriculumRecommendation> {
-    return apiRequest<CurriculumRecommendation>(`/recommendations/${id}/status`, {
+    const row = await apiRequest<any>(`/recommendations/${id}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status, reviewNotes }),
+      body: JSON.stringify({ status }),
     });
+    return normalizeRecommendation(row);
   },
 };
 
 // 5. Analytics & Performance Intelligence Service
 export const AnalyticsService = {
   async getOverview(): Promise<AnalyticsOverviewDTO> {
-    return apiRequest<AnalyticsOverviewDTO>('/analytics/overview');
+    return normalizeOverview(await apiRequest<any>('/analytics/overview'));
   },
 
   async getLongitudinal(): Promise<LongitudinalRowDTO[]> {
-    return apiRequest<LongitudinalRowDTO[]>('/analytics/longitudinal');
+    const rows = await apiRequest<any[]>('/analytics/longitudinal');
+    return rows.map(normalizeLongitudinal);
   },
 
   async getSalaryBands(): Promise<SalaryBandDistributionDTO[]> {
@@ -235,7 +351,8 @@ export const AnalyticsService = {
   },
 
   async getCoursePerformance(): Promise<CoursePerformanceDTO[]> {
-    return apiRequest<CoursePerformanceDTO[]>('/analytics/course-performance');
+    const rows = await apiRequest<any[]>('/analytics/course-performance');
+    return rows.map(normalizeCoursePerformance);
   },
 
   async getSkillGapSummary(): Promise<SkillGapSummaryDTO[]> {
@@ -244,5 +361,29 @@ export const AnalyticsService = {
 
   async getDistricts(): Promise<DistrictPerformanceDTO[]> {
     return apiRequest<DistrictPerformanceDTO[]>('/analytics/districts');
+  },
+};
+
+export const LearningProgressService = {
+  getMine(): Promise<LearningProgressItem[]> {
+    return apiRequest<LearningProgressItem[]>('/learning-progress/me');
+  },
+  setCompleted(taskId: string, completed: boolean): Promise<LearningProgressItem> {
+    return apiRequest<LearningProgressItem>(`/learning-progress/me/${encodeURIComponent(taskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        completed,
+        status: completed ? 'COMPLETED' : 'NOT_STARTED',
+      }),
+    });
+  },
+  setStatus(taskId: string, status: ProgressStatus): Promise<LearningProgressItem> {
+    return apiRequest<LearningProgressItem>(`/learning-progress/me/${encodeURIComponent(taskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        completed: status === 'COMPLETED',
+        status,
+      }),
+    });
   },
 };

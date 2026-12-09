@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Lock,
 } from 'lucide-react';
-import { AnalyticsService, SkillsService } from '../services/modules';
+import { AnalyticsService, SkillsService, TrainingService } from '../services/modules';
 import {
   AnalyticsOverviewDTO,
   LongitudinalRowDTO,
@@ -19,6 +19,8 @@ import {
   DistrictPerformanceDTO,
   CurriculumRecommendation,
   CurriculumStatus,
+  CurriculumActionType,
+  Course,
   UserSummary,
 } from '../types/api';
 
@@ -39,26 +41,45 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
   const [districts, setDistricts] = useState<DistrictPerformanceDTO[]>([]);
   const [recommendations, setRecommendations] = useState<CurriculumRecommendation[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [courseOptions, setCourseOptions] = useState<Course[]>([]);
+  const [draft, setDraft] = useState({ courseId: '', title: '', actionType: 'CURRICULUM_UPDATE' as CurriculumActionType, justification: '', suggestedTopics: '', targetCohort: '', hypothesisNote: '' });
+  const [cohortResults, setCohortResults] = useState<Record<number, string>>({});
 
   const loadAnalytics = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const [ov, lg, sb, cp, sg, dt, rec] = await Promise.all([
-        AnalyticsService.getOverview().catch(() => null),
-        AnalyticsService.getLongitudinal().catch(() => []),
-        AnalyticsService.getSalaryBands().catch(() => []),
-        AnalyticsService.getCoursePerformance().catch(() => []),
-        AnalyticsService.getSkillGapSummary().catch(() => []),
-        AnalyticsService.getDistricts().catch(() => []),
-        SkillsService.getRecommendations().catch(() => []),
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'INSTITUTE_STAFF')) {
+        setOverview(null);
+        setLongitudinal([]);
+        setSalaryBands([]);
+        setCourses([]);
+        setSkillGaps([]);
+        setDistricts([]);
+        setRecommendations([]);
+        return;
+      }
+      const [ov, lg, sb, cp, sg, dt, rec, availableCourses] = await Promise.all([
+        AnalyticsService.getOverview(),
+        AnalyticsService.getLongitudinal(),
+        AnalyticsService.getSalaryBands(),
+        AnalyticsService.getCoursePerformance(),
+        AnalyticsService.getSkillGapSummary(),
+        AnalyticsService.getDistricts(),
+        SkillsService.getRecommendations(),
+        TrainingService.getCourses(),
       ]);
-      if (ov) setOverview(ov);
-      setLongitudinal(Array.isArray(lg) ? lg : []);
-      setSalaryBands(Array.isArray(sb) ? sb : []);
-      setCourses(Array.isArray(cp) ? cp : []);
-      setSkillGaps(Array.isArray(sg) ? sg : []);
-      setDistricts(Array.isArray(dt) ? dt : []);
-      setRecommendations(Array.isArray(rec) ? rec : []);
+      setOverview(ov);
+      setLongitudinal(lg);
+      setSalaryBands(sb);
+      setCourses(cp);
+      setSkillGaps(sg);
+      setDistricts(dt);
+      setRecommendations(rec);
+      setCourseOptions(availableCourses);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load analytics.');
     } finally {
       setLoading(false);
     }
@@ -73,13 +94,34 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
     try {
       await SkillsService.updateRecommendationStatus(id, status, `Updated to ${status} via Analytics Hub`);
       await loadAnalytics();
-    } catch {
-      // Ignore if unauthorized
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not update recommendation.');
+    }
+  };
+
+  const createRecommendation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      await SkillsService.createRecommendation({ ...draft, courseId: Number(draft.courseId) });
+      setDraft({ courseId: '', title: '', actionType: 'CURRICULUM_UPDATE', justification: '', suggestedTopics: '', targetCohort: '', hypothesisNote: '' });
+      await loadAnalytics();
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not create recommendation.');
+    }
+  };
+
+  const saveCohortResult = async (id: number) => {
+    try {
+      await SkillsService.recordCohortResult(id, cohortResults[id]);
+      await loadAnalytics();
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not save cohort result.');
     }
   };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {loadError && <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{loadError}</div>}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#111111] border border-white/10 rounded-2xl p-6">
         <div>
@@ -275,6 +317,12 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
           <Lightbulb className="w-4 h-4 text-amber-400" />
           <span>Reviewable Curriculum Improvement Recommendations ({recommendations.length})</span>
         </h2>
+        <form onSubmit={createRecommendation} className="grid gap-2 rounded-xl border border-white/10 bg-[#0A0A0A] p-4 md:grid-cols-2">
+          <select required value={draft.courseId} onChange={event => setDraft({ ...draft, courseId: event.target.value })} className="rounded-lg border border-white/10 bg-[#141414] p-2 text-sm text-white"><option value="">Select course</option>{courseOptions.map(course => <option key={course.id} value={course.id}>{course.title}</option>)}</select>
+          <select value={draft.actionType} onChange={event => setDraft({ ...draft, actionType: event.target.value as CurriculumActionType })} className="rounded-lg border border-white/10 bg-[#141414] p-2 text-sm text-white"><option value="CURRICULUM_UPDATE">Curriculum update</option><option value="PRACTICAL_PROJECT">Practical project</option><option value="INDUSTRY_PARTNERSHIP">Industry partnership</option><option value="PEDAGOGY_ENHANCEMENT">Pedagogy enhancement</option></select>
+          {(['title', 'targetCohort', 'suggestedTopics', 'justification', 'hypothesisNote'] as const).map(field => <input key={field} required={field === 'title'} value={draft[field]} onChange={event => setDraft({ ...draft, [field]: event.target.value })} placeholder={field.replace(/([A-Z])/g, ' $1')} className="rounded-lg border border-white/10 bg-[#141414] p-2 text-sm text-white placeholder:text-neutral-500" />)}
+          <button className="rounded-lg bg-[#2cbb5d] px-4 py-2 text-sm font-semibold text-black">Propose recommendation</button>
+        </form>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {recommendations.map((rec, idx) => (
             <div key={rec.id ?? idx} className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2.5">
@@ -298,6 +346,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
                   Measured Cohort Result: {rec.measuredOutcome}
                 </div>
               )}
+              {rec.status === 'IMPLEMENTED' && rec.id && <div className="flex gap-2"><input value={cohortResults[rec.id] || ''} onChange={event => setCohortResults({ ...cohortResults, [rec.id!]: event.target.value })} placeholder="Measured next-cohort result" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#141414] p-2 text-xs text-white" /><button disabled={!cohortResults[rec.id]?.trim()} onClick={() => saveCohortResult(rec.id!)} className="rounded-lg bg-sky-500 px-3 text-xs text-black disabled:opacity-50">Save result</button></div>}
               {currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF') && rec.id && (
                 <div className="flex gap-2 pt-1">
                   <button

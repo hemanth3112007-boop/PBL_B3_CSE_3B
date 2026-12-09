@@ -9,11 +9,15 @@ import {
   RefreshCw,
   CheckCircle2,
   Briefcase,
+  UploadCloud,
+  UserPlus,
+  Layers3,
 } from 'lucide-react';
 import { TrainingService, AnalyticsService, SkillsService } from '../services/modules';
 import {
   Trainee,
   Course,
+  Batch,
   JobRequirement,
   AnalyticsOverviewDTO,
   CoursePerformanceDTO,
@@ -31,25 +35,46 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
 }) => {
   const [trainees, setTrainees] = useState<Trainee[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
   const [jobs, setJobs] = useState<JobRequirement[]>([]);
   const [overview, setOverview] = useState<AnalyticsOverviewDTO | null>(null);
   const [coursePerf, setCoursePerf] = useState<CoursePerformanceDTO[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [districtFilter, setDistrictFilter] = useState('ALL');
   const [loading, setLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
+  const [newTrainee, setNewTrainee] = useState({
+    firstName: '', lastName: '', email: '', phone: '', district: 'Bangalore Urban', educationLevel: 'Graduate',
+  });
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [enrollment, setEnrollment] = useState({ traineeId: '', batchId: '' });
+
+  const canManage = currentUser?.role === 'ADMIN' || currentUser?.role === 'INSTITUTE_STAFF';
 
   const loadAdminData = async () => {
     setLoading(true);
     try {
-      const [tr, cr, jb, ov, cp] = await Promise.all([
+      if (!canManage) {
+        const publicJobs = await SkillsService.getJobs().catch(() => []);
+        setTrainees([]);
+        setCourses([]);
+        setBatches([]);
+        setOverview(null);
+        setCoursePerf([]);
+        setJobs(Array.isArray(publicJobs) ? publicJobs : []);
+        return;
+      }
+      const [tr, cr, bt, jb, ov, cp] = await Promise.all([
         TrainingService.getTrainees().catch(() => []),
         TrainingService.getCourses().catch(() => []),
+        TrainingService.getBatches().catch(() => []),
         SkillsService.getJobs().catch(() => []),
         AnalyticsService.getOverview().catch(() => null),
         AnalyticsService.getCoursePerformance().catch(() => []),
       ]);
       setTrainees(Array.isArray(tr) ? tr : []);
       setCourses(Array.isArray(cr) ? cr : []);
+      setBatches(Array.isArray(bt) ? bt : []);
       setJobs(Array.isArray(jb) ? jb : []);
       if (ov) setOverview(ov);
       setCoursePerf(Array.isArray(cp) ? cp : []);
@@ -61,6 +86,63 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
   useEffect(() => {
     loadAdminData();
   }, [currentUser]);
+
+  const createTrainee = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canManage) return onOpenLogin();
+    setLoading(true);
+    setActionMessage('');
+    try {
+      await TrainingService.createTrainee({
+        ...newTrainee,
+        traineeCode: `TRN-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+        consentGiven,
+      });
+      setNewTrainee({ firstName: '', lastName: '', email: '', phone: '', district: 'Bangalore Urban', educationLevel: 'Graduate' });
+      setConsentGiven(false);
+      setActionMessage('Trainee added with the selected consent status recorded.');
+      await loadAdminData();
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to add trainee.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const importCsv = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!canManage) return onOpenLogin();
+    setLoading(true);
+    setActionMessage('');
+    try {
+      const imported = await TrainingService.importTraineesCsv(file);
+      setActionMessage(`${imported.length} trainee record${imported.length === 1 ? '' : 's'} imported from CSV.`);
+      await loadAdminData();
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'CSV import failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const assignBatch = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canManage) return onOpenLogin();
+    if (!enrollment.traineeId || !enrollment.batchId) return;
+    setLoading(true);
+    setActionMessage('');
+    try {
+      await TrainingService.enrollTrainee(Number(enrollment.traineeId), Number(enrollment.batchId));
+      setActionMessage('Trainee assigned to the selected course batch.');
+      setEnrollment({ traineeId: '', batchId: '' });
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to assign batch.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const districts = Array.from(new Set(trainees.map((t) => t.district).filter(Boolean)));
   const filteredTrainees = trainees.filter((t) => {
@@ -121,6 +203,64 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
             <span>Refresh</span>
           </button>
         </div>
+      </div>
+
+      {/* Core trainee administration actions */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <form onSubmit={createTrainee} className="xl:col-span-2 bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-sky-400" /> Add Trainee
+              </h2>
+              <p className="text-xs text-neutral-400 mt-1">Create an individual record or import CSV columns: firstName,lastName,email,phone,district,educationLevel,consentGiven (true/false).</p>
+            </div>
+            <label className="px-3 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 text-xs font-medium flex items-center gap-2 cursor-pointer">
+              <UploadCloud className="w-3.5 h-3.5" /> Import CSV
+              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={importCsv} />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {([
+              ['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'],
+              ['phone', 'Phone'], ['district', 'District'], ['educationLevel', 'Education level'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="text-[11px] text-neutral-400 space-y-1">
+                <span>{label}</span>
+                <input
+                  required={['firstName', 'lastName', 'email', 'phone'].includes(key)}
+                  type={key === 'email' ? 'email' : 'text'}
+                  value={newTrainee[key]}
+                  onChange={(e) => setNewTrainee((value) => ({ ...value, [key]: e.target.value }))}
+                  className="w-full bg-[#090909] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:border-sky-500/60"
+                />
+              </label>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-[11px] text-neutral-300"><input type="checkbox" checked={consentGiven} onChange={event => setConsentGiven(event.target.checked)} />Trainee consented to outcome tracking</label>
+            <button type="submit" disabled={loading} className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-black text-xs font-semibold">Add trainee</button>
+          </div>
+        </form>
+
+        <form onSubmit={assignBatch} className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Layers3 className="w-4 h-4 text-emerald-400" /> Assign Course & Batch
+            </h2>
+            <p className="text-xs text-neutral-400 mt-1">Create an enrolment without overwriting prior history.</p>
+          </div>
+          <select required value={enrollment.traineeId} onChange={(e) => setEnrollment((value) => ({ ...value, traineeId: e.target.value }))} className="w-full bg-[#090909] border border-white/10 rounded-lg px-3 py-2 text-xs text-white">
+            <option value="">Select trainee</option>
+            {trainees.map((t) => <option key={t.id} value={t.id}>{t.code} · {t.name}</option>)}
+          </select>
+          <select required value={enrollment.batchId} onChange={(e) => setEnrollment((value) => ({ ...value, batchId: e.target.value }))} className="w-full bg-[#090909] border border-white/10 rounded-lg px-3 py-2 text-xs text-white">
+            <option value="">Select batch</option>
+            {batches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.course.title}</option>)}
+          </select>
+          <button type="submit" disabled={loading} className="w-full px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black text-xs font-semibold">Assign batch</button>
+          {actionMessage && <p role="status" className="text-xs text-sky-300 border-t border-white/10 pt-3">{actionMessage}</p>}
+        </form>
       </div>
 
       {/* Downloadable Reports Bar */}
@@ -225,7 +365,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search name, ID, email..."
-                className="bg-[#0A0A0A] border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500/50"
+                className="bg-[#0A0A0A] border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:border-sky-500/50"
               />
             </div>
             <select

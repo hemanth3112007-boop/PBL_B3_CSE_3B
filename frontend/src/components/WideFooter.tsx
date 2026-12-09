@@ -154,7 +154,7 @@ export const WideFooter: React.FC<WideFooterProps> = ({
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
               </svg>
             </div>
-            <span className="font-bold text-sm tracking-tight text-[#F8FAFC]">DeltaSpec</span>
+            <span className="font-bold text-sm tracking-tight text-[#F8FAFC]">SkillLoop AI</span>
           </div>
 
           {/* Social Icons */}
@@ -214,7 +214,7 @@ export const WideFooter: React.FC<WideFooterProps> = ({
 
           {/* Open source label */}
           <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-[#64748B]">
-            <span>DeltaSpec is</span>
+            <span>SkillLoop AI is</span>
             <span className="text-[#38BDF8] font-semibold">open source</span>
             <span>&copy; 2026</span>
           </div>

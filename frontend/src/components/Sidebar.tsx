@@ -18,8 +18,10 @@ export type PortalMode = 'trainee' | 'admin';
 
 export type PageId =
   | 'skyline'
+  | 'signin'
   | 'trainee-hub'
   | 'admin-hub'
+  | 'admin-resume-intel'
   | 'portfolio'
   | 'gap-engine'
   | 'sheet-tracker'
@@ -52,7 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'trainee-hub' as PageId,
       number: '01',
       label: 'Trainee Dashboard',
-      subtitle: 'Readiness, Roadmap & Surveys',
+      subtitle: 'Training, Resume & Follow-ups',
       icon: LayoutDashboard,
       badge: 'Portal',
     },
@@ -68,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'jd-matcher' as PageId,
       number: '03',
       label: 'Job Role Matching',
-      subtitle: 'JD Scan & Recruiter Card',
+      subtitle: 'Resume & JD Skill Comparison',
       icon: FileText,
     },
     {
@@ -89,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'portfolio' as PageId,
       number: '06',
       label: 'My Skill Portfolio',
-      subtitle: 'Verified Skills & Projects',
+      subtitle: 'Resume, Training & Outcomes',
       icon: User,
     },
     {
@@ -114,9 +116,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'admin-hub' as PageId,
       number: '02',
       label: 'Trainees & Cohorts',
-      subtitle: '105 Trainees, Courses & CSV',
+      subtitle: 'Trainees, Courses & CSV',
       icon: Users,
-      badge: '105',
+      badge: 'Staff',
     },
     {
       id: 'outcomes-tracker' as PageId,
@@ -126,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: ShieldCheck,
     },
     {
-      id: 'resume-checker' as PageId,
+      id: 'admin-resume-intel' as PageId,
       number: '04',
       label: 'Resume Intelligence',
       subtitle: 'PDF / DOCX Skill Parser',
@@ -248,22 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
 
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase text-[#71717A] font-semibold">
-            Hiring Readiness
-          </span>
-          <span className="text-xs font-mono font-bold text-[#38BDF8]">
-            {readinessPercentage}% Match
-          </span>
-        </div>
-
-        {/* Mini progress bar */}
-        <div className="w-full h-1.5 rounded-full bg-[#141414] overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-[#0284C7] to-[#38BDF8] rounded-full transition-all duration-300"
-            style={{ width: `${readinessPercentage}%` }}
-          />
-        </div>
+        <button onClick={() => onNavigate('gap-engine')} className="w-full rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-left text-xs font-mono text-sky-300 hover:bg-sky-500/20">Compare skills with a role →</button>
       </div>
     </aside>
   );

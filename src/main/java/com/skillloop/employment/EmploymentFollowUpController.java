@@ -25,6 +25,12 @@ public class EmploymentFollowUpController {
         this.ownershipService = ownershipService;
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<EmploymentFollowUp>>> getMyFollowUps(Authentication authentication) {
+        Long traineeId = ownershipService.resolveAuthenticatedTraineeId(authentication);
+        return ResponseEntity.ok(ApiResponse.ok(followUpService.getFollowUpsByTrainee(traineeId)));
+    }
+
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF')")
     @Operation(summary = "Get all longitudinal follow-up records, optionally filtered by response status")

@@ -1,530 +1,347 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  DeveloperProfile, 
-  TargetRole, 
-  SAMPLE_JOB_DESCRIPTIONS 
-} from '../data/mockProfiles';
-import { 
-  scanJobDescription, 
-  JDMatchResult 
-} from '../engine/gapAnalyzer';
-import { 
-  CheckCircle2, 
-  AlertCircle, 
-  Share2, 
-  Copy, 
-  Check, 
-  ShieldCheck, 
-  RefreshCw, 
-  Brain, 
-  AlertTriangle,
-  X,
-  ExternalLink,
-  ChevronRight
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Search,
+  Globe,
+  ArrowRight,
+  UploadCloud,
+  Sparkles,
 } from 'lucide-react';
 import { SkillsService } from '../services/modules';
-import { SkillGapResult, ApiRequestError, ValidationErrors } from '../types/api';
+import {
+  ActiveRoleGapContext,
+  CompanyRoleIntelResult,
+  JobRequirement,
+  SavedResumeRecord,
+  SkillGapResult,
+} from '../types/api';
 
 interface JdMatcherPageProps {
-  profile: DeveloperProfile;
-  targetRole: TargetRole;
-  readinessPercentage: number;
-  onOpenCardModal: () => void;
+  savedResume: SavedResumeRecord | null;
+  activeRoleGap: ActiveRoleGapContext | null;
+  onGapAnalyzed: (ctx: ActiveRoleGapContext) => void;
+  onNavigateToGap: () => void;
+  onNavigateToResume: () => void;
 }
 
 export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
-  profile,
-  targetRole,
-  readinessPercentage,
-  onOpenCardModal,
+  savedResume,
+  activeRoleGap,
+  onGapAnalyzed,
+  onNavigateToGap,
+  onNavigateToResume,
 }) => {
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('jd-stripe');
-  const [jdText, setJdText] = useState<string>(SAMPLE_JOB_DESCRIPTIONS[0].text);
-  const [matchResult, setMatchResult] = useState<JDMatchResult>(() => {
-    return scanJobDescription(SAMPLE_JOB_DESCRIPTIONS[0].text, profile);
-  });
-  const [copiedCard, setCopiedCard] = useState(false);
+  const [companyInput, setCompanyInput] = useState(activeRoleGap?.company || '');
+  const [roleInput, setRoleInput] = useState(activeRoleGap?.roleTitle || '');
+  const [jdText, setJdText] = useState(activeRoleGap?.jobDescriptionText || '');
+  const [companyIntel, setCompanyIntel] = useState<CompanyRoleIntelResult | null>(null);
+  const [jobs, setJobs] = useState<JobRequirement[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState<string>('custom');
 
-  // Popup Modal for AI Analysis & Verdict
-  const [showAiModal, setShowAiModal] = useState(false);
+  const [result, setResult] = useState<SkillGapResult | null>(activeRoleGap?.result || null);
+  const [extracted, setExtracted] = useState<string[]>(activeRoleGap?.requiredSkills || []);
+  const [fetchingRole, setFetchingRole] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  // Spring Boot Neural Skill Extraction & Gap Analysis State
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [extractedSkills, setExtractedSkills] = useState<string[]>([]);
-  const [aiSummary, setAiSummary] = useState<string>('');
-  const [backendGapResult, setBackendGapResult] = useState<SkillGapResult | null>(null);
-  const [validationErrors, setValidationErrors] = useState<ValidationErrors | null>(null);
-  const [generalError, setGeneralError] = useState<string | null>(null);
-
-  const handleRunAnalysis = async (textToScan: string) => {
-    setValidationErrors(null);
-    setGeneralError(null);
-
-    if (!textToScan || textToScan.trim().length < 20) {
-      setValidationErrors({
-        text: 'Job description text must be at least 20 characters long to extract enterprise skill requirements.',
-      });
-      return;
-    }
-
-    setIsAnalyzing(true);
-    try {
-      const extraction = await SkillsService.extractSkills(textToScan);
-      setExtractedSkills(extraction.extractedSkills);
-      setAiSummary(extraction.aiSummary);
-
-      const traineeSkills = [
-        'Java', 'Spring Boot', 'PostgreSQL', 'Docker', 'REST APIs', 
-        'Distributed Systems', 'Git', 'Go', 'Rust', 'Concurrency'
-      ];
-
-      const gapRes = await SkillsService.analyzeGap(traineeSkills, extraction.extractedSkills);
-      setBackendGapResult(gapRes);
-    } catch (err: unknown) {
-      if (err instanceof ApiRequestError) {
-        if (err.validationErrors) {
-          setValidationErrors(err.validationErrors);
-        } else {
-          setGeneralError(err.message);
-        }
-      } else {
-        setGeneralError('Failed to analyze job description.');
-      }
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
+  const traineeSkills = (savedResume?.extractedSkillsCsv || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   useEffect(() => {
-    handleRunAnalysis(jdText);
+    SkillsService.getJobs()
+      .then((list) => {
+        if (Array.isArray(list)) setJobs(list);
+      })
+      .catch(() => {});
   }, []);
 
-  const handleSelectPreset = (presetId: string) => {
-    setSelectedPresetId(presetId);
-    const found = SAMPLE_JOB_DESCRIPTIONS.find((p) => p.id === presetId);
-    if (found) {
-      setJdText(found.text);
-      setMatchResult(scanJobDescription(found.text, profile));
-      handleRunAnalysis(found.text);
+  const runComparison = async (
+    requiredSkills: string[],
+    meta: { company: string; roleTitle: string; sourceType?: string; sourceUrl?: string; jobDescriptionText?: string }
+  ) => {
+    if (!traineeSkills.length) {
+      setError('Upload your resume first so your extracted skills can be compared.');
+      return;
+    }
+    if (!requiredSkills.length) {
+      setError('No required skills could be extracted for this role. Try adding more detail to the job description.');
+      return;
+    }
+    const gap = await SkillsService.analyzeGap(traineeSkills, requiredSkills);
+    setExtracted(requiredSkills);
+    setResult(gap);
+    onGapAnalyzed({
+      company: meta.company,
+      roleTitle: meta.roleTitle,
+      sourceType: meta.sourceType,
+      sourceUrl: meta.sourceUrl,
+      jobDescriptionText: meta.jobDescriptionText,
+      requiredSkills,
+      result: gap,
+    });
+  };
+
+  const handleFetchCompanyRole = async () => {
+    if (!companyInput.trim() || !roleInput.trim()) {
+      setError('Enter both a Company (e.g., Stripe, TCS, Google) and a Target Role (e.g., Software Engineer).');
+      return;
+    }
+    setError('');
+    setFetchingRole(true);
+    try {
+      const intel = await SkillsService.fetchCompanyRoleIntel(companyInput.trim(), roleInput.trim());
+      setCompanyIntel(intel);
+      setSelectedJobId('custom');
+      const description = intel.jobDescriptionText || intel.requiredSkills.join(', ');
+      setJdText(description);
+      const reqSkills = intel.requiredSkills?.length
+        ? intel.requiredSkills
+        : (await SkillsService.extractSkills(description)).extractedSkills;
+      if (traineeSkills.length && reqSkills.length) {
+        await runComparison(reqSkills, {
+          company: intel.company || companyInput.trim(),
+          roleTitle: intel.role || roleInput.trim(),
+          sourceType: intel.sourceType,
+          sourceUrl: intel.sourceUrl,
+          jobDescriptionText: description,
+        });
+      } else {
+        setExtracted(reqSkills);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to fetch company & role requirements.');
+    } finally {
+      setFetchingRole(false);
     }
   };
 
-  const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setJdText(val);
-    setMatchResult(scanJobDescription(val, profile));
-    if (validationErrors) setValidationErrors(null);
+  const handleSelectSeededJob = (idStr: string) => {
+    setSelectedJobId(idStr);
+    if (idStr === 'custom') return;
+    const found = jobs.find((j) => String(j.id) === idStr);
+    if (found) {
+      setCompanyInput(found.company);
+      setRoleInput(found.jobTitle);
+      setJdText(found.rawJobDescription || '');
+      setCompanyIntel(null);
+      setResult(null);
+    }
   };
 
-  const handleCopyCardText = () => {
-    const text = `Codolio Verified Candidate: ${profile.name} (@${profile.handle})
-Role Benchmark: ${targetRole.title} (${readinessPercentage}% Match)
-Total DSA Solved: ${profile.stats.totalSolved} (Hard: ${profile.stats.hardSolved})
-Contest Ratings: LeetCode ${profile.ratings.leetcodeRating} (${profile.ratings.leetcodeRank}), Codeforces ${profile.ratings.codeforcesRating}
-GitHub Commits: ${profile.stats.githubCommits} (PRs: ${profile.stats.githubPRs})
-Top Verified Skills: Go, Rust, Distributed Systems, Raft Consensus, PostgreSQL ACID, Concurrency`;
-    navigator.clipboard.writeText(text);
-    setCopiedCard(true);
-    setTimeout(() => setCopiedCard(false), 2000);
+  const analyze = async () => {
+    setResult(null);
+    setError('');
+    if (!traineeSkills.length) {
+      setError('Upload your resume first so your extracted skills can be compared.');
+      return;
+    }
+    if (jdText.trim().length < 20) {
+      setError('Enter a job description of at least 20 characters or fetch a company role above.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const extraction = await SkillsService.extractSkills(jdText);
+      await runComparison(extraction.extractedSkills, {
+        company: companyInput.trim() || 'Target Employer',
+        roleTitle: roleInput.trim() || 'Custom Job Description',
+        sourceType: companyIntel?.sourceType || 'JOB_DESCRIPTION',
+        sourceUrl: companyIntel?.sourceUrl,
+        jobDescriptionText: jdText,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not analyze the job description.');
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const activeScore = backendGapResult ? backendGapResult.matchPercentage : matchResult.matchScore;
-  const activeMatchedSkills = backendGapResult ? backendGapResult.matchedSkills : matchResult.matchedSkills;
-  const activeMissingSkills = backendGapResult ? backendGapResult.missingSkills : matchResult.missingSkills;
-
-  // SVG Gauge calculations
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (activeScore / 100) * circumference;
 
   return (
-    <div className="w-full bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-y-auto min-h-[calc(100vh-3.5rem)] px-5 sm:px-8 py-6 space-y-6 transition-colors duration-200">
-      
-      {/* 1. Header Strip */}
-      <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#F8FAFC]">
-              Job Description Matcher & Verified Recruiter Card
-            </h2>
-          </div>
+    <div className="min-h-screen bg-[var(--bg-primary)] px-6 py-7 text-[#F8FAFC] sm:px-9 space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-[#0A0A0A] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-mono uppercase tracking-widest text-[#38BDF8]">
+            03 // Job Role Matching
+          </p>
+          <h1 className="mt-1 text-2xl font-bold">
+            Fetch Company Role or Compare a Job Description
+          </h1>
+          <p className="mt-2 text-sm text-neutral-400">
+            Enter any company &amp; target role (e.g., Stripe, TCS, Google) or paste a job description to compare against your {traineeSkills.length} saved resume skills.
+          </p>
         </div>
+        {!savedResume && (
+          <button
+            onClick={onNavigateToResume}
+            className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold flex items-center gap-2 shrink-0"
+          >
+            <UploadCloud className="w-4 h-4" />
+            <span>Upload Resume First</span>
+          </button>
+        )}
       </div>
 
-      {/* 2. Sleek 2-Column Workstation */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        
-        {/* LEFT COLUMN: Clean JD Input & Analytical Telemetry */}
-        <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-              <span className="text-xs font-bold font-mono text-[#F8FAFC] uppercase tracking-wider">
-                Job Description Input
-              </span>
+      {/* Live Company + Role Fetcher */}
+      <section className="rounded-2xl border border-sky-500/25 bg-[#0A0A0A] p-5 space-y-4">
+        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-sky-400">
+          <Globe className="w-4 h-4" />
+          <span>Fetch Live Company &amp; Role Requirements</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={companyInput}
+            onChange={(e) => setCompanyInput(e.target.value)}
+            placeholder="Company (e.g., Stripe, TCS, Google)"
+            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <input
+            type="text"
+            value={roleInput}
+            onChange={(e) => setRoleInput(e.target.value)}
+            placeholder="Target Role (e.g., Software Engineer, Data Analyst)"
+            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleFetchCompanyRole}
+            disabled={fetchingRole}
+            className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-black"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{fetchingRole ? 'Fetching Role…' : 'Fetch & Compare Role'}</span>
+          </button>
+        </div>
+        {companyIntel && (
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-neutral-300 space-y-1">
+            <div className="font-semibold text-emerald-400">
+              {companyIntel.company} · {companyIntel.role} ({companyIntel.sourceType})
+            </div>
+            <p>{companyIntel.fetchedSummary}</p>
+          </div>
+        )}
+      </section>
 
-              {/* Company Presets Dropdown */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-[#64748B]">Preset:</span>
-                <select
-                  value={selectedPresetId}
-                  onChange={(e) => handleSelectPreset(e.target.value)}
-                  className="bg-[#121212] border border-white/10 rounded-lg px-2.5 py-1 text-xs font-mono text-[#F8FAFC] focus:outline-none focus:border-[#38BDF8]"
-                >
-                  {SAMPLE_JOB_DESCRIPTIONS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.company} ({preset.title})
-                    </option>
-                  ))}
-                </select>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-2xl border border-white/10 bg-[#0A0A0A] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="jd-text" className="block text-sm font-semibold">
+              Or Paste / Select Job Description
+            </label>
+            {jobs.length > 0 && (
+              <select
+                value={selectedJobId}
+                onChange={(e) => handleSelectSeededJob(e.target.value)}
+                className="rounded-lg border border-white/10 bg-[#141414] px-2.5 py-1.5 text-xs text-neutral-200"
+              >
+                <option value="custom">Custom / Fetched JD</option>
+                {jobs.map((job) => (
+                  <option key={job.id} value={String(job.id)}>
+                    {job.company} · {job.jobTitle}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <textarea
+            id="jd-text"
+            value={jdText}
+            onChange={(event) => {
+              setJdText(event.target.value);
+              setResult(null);
+            }}
+            placeholder="Paste the role requirements here, or use the Company & Role fetcher above..."
+            className="h-64 w-full resize-y rounded-xl border border-white/10 bg-[#141414] p-4 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <button
+            onClick={analyze}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-2.5 text-sm font-semibold text-black hover:bg-sky-300 disabled:opacity-50"
+          >
+            <Search size={16} />
+            {loading ? 'Analyzing…' : 'Analyze Match'}
+          </button>
+          {error && (
+            <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">
+              {error}
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-white/10 bg-[#0A0A0A] p-5 flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm font-semibold">Role Match Analysis</h2>
+            {!result ? (
+              <p className="mt-4 text-sm text-neutral-400">
+                Fetch a company role or paste a job description to compare it against your resume skills.
+              </p>
+            ) : (
+              <div className="mt-5 space-y-5">
+                <div>
+                  <span className="text-4xl font-bold text-[#2cbb5d]">{result.matchPercentage}%</span>
+                  <p className="mt-1 text-xs text-neutral-400">
+                    of extracted requirements matched your resume skills ({extracted.length} required skills)
+                  </p>
+                </div>
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+                    <CheckCircle2 size={16} /> Matched Skills ({result.matchedSkills.length})
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {result.matchedSkills.length ? (
+                      result.matchedSkills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300"
+                        >
+                          {skill}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-sm text-neutral-400">None identified</span>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-400">
+                    <AlertCircle size={16} /> Missing Skills ({result.missingSkills.length})
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {result.missingSkills.length ? (
+                      result.missingSkills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300"
+                        >
+                          {skill}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-sm text-emerald-400">None — all required skills matched!</span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
+          </div>
 
-            {/* Clean Textarea */}
-            <div className="space-y-1.5">
-              <textarea
-                value={jdText}
-                onChange={handleTextChange}
-                rows={6}
-                placeholder="Paste Job Description text here (minimum 20 characters)..."
-                className={`w-full p-3.5 rounded-xl bg-black border text-xs font-mono text-[#CBD5E1] focus:outline-none transition-colors resize-y leading-relaxed ${
-                  validationErrors?.text
-                    ? 'border-[#EF4444] focus:border-[#EF4444]'
-                    : 'border-white/10 focus:border-[#38BDF8]'
-                }`}
-              />
-
-              {validationErrors?.text && (
-                <div className="p-2.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444] text-xs font-mono flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                  <span>Validation Error: {validationErrors.text}</span>
-                </div>
-              )}
-
-              {generalError && (
-                <div className="p-2.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444] text-xs font-mono">
-                  {generalError}
-                </div>
-              )}
-            </div>
-
-            {/* Action Bar */}
-            <div className="flex items-center justify-between gap-2">
+          {result && (
+            <div className="pt-5 mt-5 border-t border-white/10">
               <button
                 type="button"
-                onClick={() => handleRunAnalysis(jdText)}
-                disabled={isAnalyzing}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-mono font-semibold bg-[#2cbb5d] hover:bg-[#22a450] text-[#050505] flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-sm shadow-[#2cbb5d]/25"
+                onClick={onNavigateToGap}
+                className="flex items-center gap-2 text-sm font-semibold text-[#38BDF8] hover:text-sky-300"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-                <span>{isAnalyzing ? 'Analyzing...' : 'Scan via Spring Boot API'}</span>
+                <span>Open Skill-Gap Report &amp; Bridge Roadmap</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-
-              {(aiSummary || backendGapResult) && (
-                <button
-                  onClick={() => setShowAiModal(true)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-mono bg-[#141414] hover:bg-[#1E1E1E] text-[#2cbb5d] border border-[#2cbb5d]/30 hover:border-[#2cbb5d]/50 flex items-center gap-1.5 transition-colors"
-                >
-                  <Brain className="w-3.5 h-3.5" />
-                  <span>View AI Verdict</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
-
-            {/* Sleek Score Gauge Strip */}
-            <div className="p-3.5 rounded-xl bg-[#121212] border border-white/10 flex items-center justify-between gap-4">
-              <div className="space-y-1">
-                <span className="text-[10px] font-mono text-[#64748B] uppercase font-semibold block">
-                  Telemetric Fit Alignment
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-xl font-bold font-mono text-[#2cbb5d]">
-                    {activeScore}% Match
-                  </span>
-                  {backendGapResult && (
-                    <span
-                      className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                        backendGapResult.matchLevel === 'HIGH_MATCH'
-                          ? 'bg-[#2cbb5d]/15 border-[#2cbb5d]/30 text-[#2cbb5d]'
-                          : backendGapResult.matchLevel === 'MODERATE_MATCH'
-                          ? 'bg-[#0284C7]/15 border-[#0284C7]/30 text-[#38BDF8]'
-                          : 'bg-[#EF4444]/15 border-[#EF4444]/30 text-[#EF4444]'
-                      }`}
-                    >
-                      {backendGapResult.matchLevel.replace('_', ' ')}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Radial Score Gauge */}
-              <div className="relative w-14 h-14 flex items-center justify-center flex-shrink-0">
-                <svg className="w-14 h-14 transform -rotate-90" viewBox="0 0 60 60">
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r={radius}
-                    stroke="#222222"
-                    strokeWidth="4"
-                    fill="transparent"
-                  />
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r={radius}
-                    stroke="#2cbb5d"
-                    strokeWidth="4"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeDashoffset}
-                    strokeLinecap="round"
-                    fill="transparent"
-                  />
-                </svg>
-                <span className="absolute text-xs font-bold font-mono text-[#2cbb5d]">
-                  {activeScore}%
-                </span>
-              </div>
-            </div>
-
-            {/* Matched & Missing Skills Tags */}
-            <div className="space-y-3 pt-1">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono text-[#2cbb5d] font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Verified Matched Requirements ({activeMatchedSkills.length})
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeMatchedSkills.map((kw) => (
-                    <span
-                      key={kw}
-                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#2cbb5d]/10 text-[#2cbb5d] border border-[#2cbb5d]/25"
-                    >
-                      {kw}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {activeMissingSkills.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-mono text-[#60A5FA] font-semibold flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    Missing or Unverified in Profile ({activeMissingSkills.length})
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeMissingSkills.map((kw) => (
-                      <span
-                        key={kw}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#60A5FA]/10 text-[#60A5FA] border border-[#60A5FA]/25"
-                      >
-                        {kw}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Sleek Recruiter Card Preview */}
-        <div className="bg-[#0A0A0A] border border-white/10 rounded-2xl p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <span className="text-xs font-bold font-mono text-[#F8FAFC] uppercase tracking-wider">
-                Shareable Recruiter Card
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleCopyCardText}
-                  className="px-2.5 py-1 rounded-lg text-xs font-mono bg-[#141414] hover:bg-[#1E1E1E] text-[#CBD5E1] hover:text-[#F8FAFC] border border-white/10 flex items-center gap-1.5 transition-colors"
-                >
-                  {copiedCard ? <Check className="w-3.5 h-3.5 text-[#2cbb5d]" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCard ? 'Copied' : 'Copy'}</span>
-                </button>
-
-                <button
-                  onClick={onOpenCardModal}
-                  className="px-2.5 py-1 rounded-lg text-xs font-mono bg-[#2cbb5d] hover:bg-[#22a450] text-[#050505] font-bold flex items-center gap-1.5 transition-colors shadow-sm shadow-[#2cbb5d]/20"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>Export</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Recruiter Card Body */}
-            <div className="p-5 rounded-2xl bg-[#0D0D0D] border border-white/10 shadow-2xl space-y-4 relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-[#2cbb5d]/5 rounded-full blur-2xl pointer-events-none" />
-
-              {/* User Identity */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.name}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-[#2cbb5d] shadow-sm shadow-[#2cbb5d]/20"
-                  />
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="font-bold text-sm text-[#F8FAFC]">{profile.name}</h4>
-                      <ShieldCheck className="w-4 h-4 text-[#2cbb5d]" />
-                    </div>
-                    <div className="text-[11px] font-mono text-[#64748B]">@{profile.handle}</div>
-                    <div className="text-[11px] text-[#CBD5E1]">{profile.title}</div>
-                  </div>
-                </div>
-
-                <div className="text-right flex-shrink-0">
-                  <span className="text-[9px] font-mono text-[#64748B] uppercase font-semibold">Match Score</span>
-                  <div className="text-2xl font-bold font-mono text-[#2cbb5d] font-mono-nums">
-                    {readinessPercentage}%
-                  </div>
-                </div>
-              </div>
-
-              {/* Stats Bar */}
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-[#141414] border border-white/5">
-                  <div className="text-[9px] font-mono text-[#64748B]">TOTAL SOLVED</div>
-                  <div className="text-base font-bold font-mono text-[#F8FAFC]">
-                    {profile.stats.totalSolved}
-                  </div>
-                  <div className="text-[9px] text-[#2cbb5d] font-mono">{profile.stats.hardSolved} Hard</div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-[#141414] border border-white/5">
-                  <div className="text-[9px] font-mono text-[#64748B]">LEETCODE</div>
-                  <div className="text-base font-bold font-mono text-[#60A5FA]">
-                    {profile.ratings.leetcodeRating}
-                  </div>
-                  <div className="text-[9px] text-[#CBD5E1] font-mono">{profile.ratings.leetcodeRank}</div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-[#141414] border border-white/5">
-                  <div className="text-[9px] font-mono text-[#64748B]">COMMITS</div>
-                  <div className="text-base font-bold font-mono text-[#2cbb5d]">
-                    {profile.stats.githubCommits}
-                  </div>
-                  <div className="text-[9px] text-[#CBD5E1] font-mono">{profile.stats.githubPRs} PRs</div>
-                </div>
-              </div>
-
-              {/* Target Benchmark */}
-              <div className="p-3 rounded-xl bg-[#141414] border border-white/5 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-mono text-[#64748B] uppercase">Target Benchmark</span>
-                  <div className="text-xs font-bold text-[#F8FAFC]">{targetRole.title}</div>
-                </div>
-                <span className="text-[11px] font-mono text-[#2cbb5d] bg-[#2cbb5d]/15 border border-[#2cbb5d]/30 px-2 py-0.5 rounded font-bold">
-                  {targetRole.compensation}
-                </span>
-              </div>
-
-              {/* Skills Tags */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-mono text-[#64748B] uppercase">Verified Core Proficiencies</span>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {['Distributed ACID', 'Go', 'Rust', 'Raft Consensus', 'Concurrency', 'PostgreSQL'].map((s) => (
-                    <span
-                      key={s}
-                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-black text-[#CBD5E1] border border-white/10"
-                    >
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Signature Footer */}
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-[#64748B]">
-                <div className="flex items-center gap-1 text-[#2cbb5d]">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Signed by Codolio Telemetry</span>
-                </div>
-                <span>ID: CDS-2026-X9</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between">
-            <span className="text-xs font-mono text-[#64748B]">Need to view full candidate pass?</span>
-            <button
-              onClick={onOpenCardModal}
-              className="text-xs font-mono text-[#2cbb5d] hover:underline flex items-center gap-1"
-            >
-              <span>Open Pass Modal</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
+          )}
+        </section>
       </div>
-
-      {/* POPUP MODAL: NEURAL AI VERDICT & EXTRACTED CAPABILITIES */}
-      {showAiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#0D0D0D] border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl relative">
-            <button
-              onClick={() => setShowAiModal(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg bg-[#181818] text-[#94A3B8] hover:text-[#F8FAFC] border border-white/10 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30">
-                Spring Boot Neural Extraction
-              </span>
-              <h3 className="text-base font-bold text-[#F8FAFC] pt-1">
-                AI Gap Analysis & Capabilities Summary
-              </h3>
-            </div>
-
-            {aiSummary && (
-              <div className="p-3.5 rounded-xl bg-[#141414] border border-white/10 space-y-1.5">
-                <span className="text-[10px] font-mono text-[#38BDF8] uppercase font-bold block">
-                  Extracted Job Requirements
-                </span>
-                <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                  {aiSummary}
-                </p>
-                {extractedSkills.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-1.5">
-                    {extractedSkills.map((sk) => (
-                      <span key={sk} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black text-[#CBD5E1] border border-white/10">
-                        {sk}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {backendGapResult?.aiExplanation && (
-              <div className="p-3.5 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/25 text-[#38BDF8] space-y-1.5">
-                <span className="text-[10px] font-mono uppercase font-bold block">
-                  Candidate Fit Verdict
-                </span>
-                <p className="text-xs text-[#E2E8F0] leading-relaxed">
-                  {backendGapResult.aiExplanation}
-                </p>
-              </div>
-            )}
-
-            <div className="pt-2 flex justify-end">
-              <button
-                onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-mono font-semibold bg-[#181818] hover:bg-[#222222] text-[#F8FAFC] border border-white/10 transition-colors"
-              >
-                Close Window
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };

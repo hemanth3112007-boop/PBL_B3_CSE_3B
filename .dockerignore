@@ -1,0 +1,11 @@
+.git
+target
+data
+node_modules
+frontend/node_modules
+frontend/dist
+public
+.env
+*.png
+!src/**/*.png
+!frontend/**/*.png

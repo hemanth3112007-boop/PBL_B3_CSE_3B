@@ -22,6 +22,8 @@ import { TraineePortalPage } from './pages/TraineePortalPage';
 import { AdminPortalPage } from './pages/AdminPortalPage';
 import { AdminResumeIntelligencePage } from './pages/AdminResumeIntelligencePage';
 import { SignInPage } from './pages/SignInPage';
+import { ClaimsHubPage } from './pages/ClaimsHubPage';
+import { EmployerPortalPage } from './pages/EmployerPortalPage';
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
@@ -64,8 +66,13 @@ export default function App() {
 
   const [portalMode, setPortalMode] = useState<PortalMode>('trainee');
 
-  // Default landing view is Trainee Dashboard, or match direct URL route
-  const [activePage, setActivePage] = useState<PageId>('skyline');
+  // Default landing view is 3D campus, or /signin if navigated directly
+  const [activePage, setActivePage] = useState<PageId>(() => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/signin') {
+      return 'signin';
+    }
+    return 'skyline';
+  });
   const [profile, setProfile] = useState<DeveloperProfile>(PRIMARY_PROFILE);
   const [targetRole, setTargetRole] = useState<TargetRole>(TARGET_ROLES[0]);
   const [sheetTopics, setSheetTopics] = useState<SheetTopic[]>(INITIAL_BRIDGE_TOPICS);
@@ -91,9 +98,16 @@ export default function App() {
           const profileData = await AuthService.getProfile();
           if (!isCancelled && profileData?.username) {
             setCurrentUser(profileData);
-            const staff = profileData.role === 'ADMIN' || profileData.role === 'INSTITUTE_STAFF';
-            setPortalMode(staff ? 'admin' : 'trainee');
-            setActivePage(staff ? 'analytics-hub' : 'trainee-hub');
+            if (profileData.role === 'MANAGER' || profileData.role === 'EMPLOYER') {
+              setPortalMode('employer');
+              setActivePage('employer-hub');
+            } else if (profileData.role === 'ADMIN' || profileData.role === 'INSTITUTE_STAFF') {
+              setPortalMode('admin');
+              setActivePage('analytics-hub');
+            } else {
+              setPortalMode('trainee');
+              setActivePage('trainee-hub');
+            }
           }
         }
       } catch {
@@ -215,10 +229,35 @@ export default function App() {
     return () => { active = false; };
   }, [currentUser]);
 
+  const getAllowedPortals = (user: UserSummary | null): PortalMode[] => {
+    if (!user) return ['trainee'];
+    const set = new Set<PortalMode>();
+    if (user.role === 'ADMIN') {
+      set.add('admin');
+      set.add('employer');
+      set.add('trainee');
+    } else if (user.role === 'INSTITUTE_STAFF') {
+      set.add('admin');
+    } else if (user.role === 'MANAGER' || user.role === 'EMPLOYER') {
+      set.add('employer');
+    } else {
+      set.add('trainee');
+    }
+    (user.memberships || []).forEach((m) => {
+      if (m.role === 'MANAGER' || m.role === 'EMPLOYER') set.add('employer');
+      if (m.role === 'ADMIN' || m.role === 'INSTITUTE_STAFF') set.add('admin');
+      if (m.role === 'TRAINEE') set.add('trainee');
+    });
+    return Array.from(set);
+  };
+
   const handleLoginSuccess = (user: UserSummary) => {
     setCurrentUser(user);
     setIsLoginModalOpen(false);
-    if (user.role === 'ADMIN' || user.role === 'INSTITUTE_STAFF') {
+    if (user.role === 'MANAGER' || user.role === 'EMPLOYER') {
+      setPortalMode('employer');
+      setActivePage('employer-hub');
+    } else if (user.role === 'ADMIN' || user.role === 'INSTITUTE_STAFF') {
       setPortalMode('admin');
       setActivePage('analytics-hub');
     } else {
@@ -229,13 +268,14 @@ export default function App() {
   };
 
   const handleSwitchPortal = (mode: PortalMode) => {
-    if (!currentUser || (mode === 'admin' && currentUser.role !== 'ADMIN' && currentUser.role !== 'INSTITUTE_STAFF')) {
+    const allowed = getAllowedPortals(currentUser);
+    if (!currentUser || !allowed.includes(mode)) {
       setIsLoginModalOpen(true);
       return;
     }
     setPortalMode(mode);
-    setActivePage(mode === 'admin' ? 'analytics-hub' : 'trainee-hub');
-    showToast(`Switched to ${mode === 'admin' ? 'Administrator Portal' : 'Trainee Portal'}`);
+    setActivePage(mode === 'admin' ? 'analytics-hub' : mode === 'employer' ? 'employer-hub' : 'trainee-hub');
+    showToast(`Switched to ${mode === 'admin' ? 'Institute Portal' : mode === 'employer' ? 'Employer Portal' : 'Individual Portal'}`);
   };
 
   const handleLogout = () => {
@@ -323,7 +363,9 @@ export default function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         portalMode={portalMode}
-        onSwitchPortal={currentUser?.role === 'ADMIN' || currentUser?.role === 'INSTITUTE_STAFF' ? handleSwitchPortal : undefined}
+        allowedPortals={getAllowedPortals(currentUser)}
+        isDemoData={Boolean(currentUser?.demoData)}
+        onSwitchPortal={handleSwitchPortal}
       />}
 
       {/* 2. Main Content Area */}
@@ -440,6 +482,18 @@ export default function App() {
                 onNavigateToSheet={() => setActivePage('sheet-tracker')}
                 onOpenLogin={() => setIsLoginModalOpen(true)}
               />
+            )}
+
+            {activePage === 'claims-hub' && (
+              <div className="p-6 max-w-6xl mx-auto w-full">
+                <ClaimsHubPage onShowToast={showToast} />
+              </div>
+            )}
+
+            {activePage === 'employer-hub' && (
+              <div className="p-6 max-w-6xl mx-auto w-full">
+                <EmployerPortalPage onShowToast={showToast} />
+              </div>
             )}
 
             {activePage === 'admin-hub' && (

@@ -4,6 +4,7 @@ import com.skillloop.auth.Role;
 import com.skillloop.auth.User;
 import com.skillloop.auth.UserRepository;
 import com.skillloop.employment.*;
+import com.skillloop.org.*;
 import com.skillloop.recommendations.CourseRecommendation;
 import com.skillloop.recommendations.CourseRecommendationRepository;
 import com.skillloop.skills.*;
@@ -12,6 +13,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,9 @@ public class DataInitializer implements CommandLineRunner {
     private final EmploymentVerificationRepository verificationRepository;
     private final CourseRecommendationRepository recommendationRepository;
     private final ResumeRecordRepository resumeRecordRepository;
+    private final OrganizationRepository organizationRepository;
+    private final MembershipRepository membershipRepository;
+    private final Environment environment;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${skillloop.seed.enabled:true}")
@@ -63,6 +69,9 @@ public class DataInitializer implements CommandLineRunner {
             EmploymentVerificationRepository verificationRepository,
             CourseRecommendationRepository recommendationRepository,
             ResumeRecordRepository resumeRecordRepository,
+            OrganizationRepository organizationRepository,
+            MembershipRepository membershipRepository,
+            Environment environment,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -80,12 +89,19 @@ public class DataInitializer implements CommandLineRunner {
         this.verificationRepository = verificationRepository;
         this.recommendationRepository = recommendationRepository;
         this.resumeRecordRepository = resumeRecordRepository;
+        this.organizationRepository = organizationRepository;
+        this.membershipRepository = membershipRepository;
+        this.environment = environment;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
+        if (environment.acceptsProfiles(Profiles.of("postgres"))) {
+            log.info("PostgreSQL profile active: skipping synthetic demo seeding.");
+            return;
+        }
         if (!seedEnabled || userRepository.count() > 0) {
             log.info("Database already seeded or seeding disabled.");
             return;
@@ -93,19 +109,41 @@ public class DataInitializer implements CommandLineRunner {
 
         log.info("Seeding realistic synthetic demonstration data for SkillLoop AI...");
 
-        // 1. Users
+        // 0. Organizations (Institute + Company scopes)
+        Organization instOrg = new Organization("ORG-INST-DSATM", "DSATM Skills Academy", OrganizationType.INSTITUTE, "dsatm.edu.in", true);
+        Organization compOrg = new Organization("ORG-COMP-TCS", "TCS Enterprise", OrganizationType.COMPANY, "tcs.com", true);
+        organizationRepository.saveAll(List.of(instOrg, compOrg));
+
+        // 1. Users (marked as demoData = true)
         User admin = new User("admin", "admin@skillloop.ai", passwordEncoder.encode("admin123"), "Administrator", Role.ADMIN);
         User staff = new User("harshit", "harshit@skillloop.ai", passwordEncoder.encode("staff123"), "Harshit Agarwalla (Staff)", Role.INSTITUTE_STAFF);
         User staffHemanth = new User("hemanth", "hemanth@skillloop.ai", passwordEncoder.encode("hemanth123"), "Hemanth V (Lead Analyst)", Role.ADMIN);
         User traineeUser = new User("dhanush", "dhanush@skillloop.ai", passwordEncoder.encode("trainee123"), "Dhanush CS", Role.TRAINEE);
-        User employerUser = new User("tcs_recruiter", "recruiter@tcs.com", passwordEncoder.encode("employer123"), "TCS Talent Acquisition", Role.EMPLOYER);
+        User employerUser = new User("tcs_recruiter", "recruiter@tcs.com", passwordEncoder.encode("employer123"), "TCS Talent Acquisition", Role.MANAGER);
+        for (User u : List.of(admin, staff, staffHemanth, traineeUser, employerUser)) {
+            u.setDemoData(true);
+        }
         userRepository.saveAll(List.of(admin, staff, staffHemanth, traineeUser, employerUser));
+
+        // 1b. Memberships (scoped by organization & role)
+        membershipRepository.saveAll(List.of(
+                new Membership(admin, instOrg, Role.ADMIN, LocalDate.of(2025, 1, 1), true),
+                new Membership(staff, instOrg, Role.INSTITUTE_STAFF, LocalDate.of(2025, 1, 1), true),
+                new Membership(staffHemanth, instOrg, Role.ADMIN, LocalDate.of(2025, 1, 1), true),
+                new Membership(traineeUser, instOrg, Role.TRAINEE, LocalDate.of(2026, 1, 10), true),
+                new Membership(traineeUser, compOrg, Role.TRAINEE, LocalDate.of(2026, 6, 1), true),
+                new Membership(employerUser, compOrg, Role.MANAGER, LocalDate.of(2025, 6, 1), true)
+        ));
 
         // 2. Courses
         Course c1 = new Course("CRS-DA-01", "Data Analytics & Business Intelligence", "Comprehensive training in SQL, Python, Excel and data visualization.", "Data Analytics", 12, "DSATM Skills Academy", "Bangalore Urban");
         Course c2 = new Course("CRS-FSJ-02", "Full Stack Java & Cloud Development", "Modern web backend development with Java 21, Spring Boot, REST and React.", "Software Development", 16, "DSATM Skills Academy", "Bangalore Urban");
         Course c3 = new Course("CRS-ML-03", "Applied Machine Learning & AI", "Data preprocessing, predictive modeling, NLP and practical AI workflows.", "Data Analytics", 14, "Govt Tool Room & Training Centre", "Mysuru");
         Course c4 = new Course("CRS-CD-04", "Cloud Infrastructure & DevOps", "Linux systems, Docker containers, Kubernetes and AWS cloud operations.", "Cloud Computing", 10, "Skill Development Institute", "Ramanagara");
+        for (Course c : List.of(c1, c2, c3, c4)) {
+            c.setDemoData(true);
+            c.setOrganization(instOrg);
+        }
         courseRepository.saveAll(List.of(c1, c2, c3, c4));
 
         // 3. Batches
@@ -184,6 +222,14 @@ public class DataInitializer implements CommandLineRunner {
         // 7. Trainees (Realistic synthetic records: 105 trainees across districts & institutes)
         Trainee t1 = new Trainee("TRN-2026-001", "Dhanush", "CS", "dhanush@skillloop.ai", "9845012341", "Bangalore Urban", "Graduate B.Sc");
         t1.setUser(traineeUser);
+        t1.setDepartment("Data & Platform Engineering");
+        t1.setCurrentRole("Junior Data Engineer");
+        t1.setManager(employerUser);
+        t1.setOrganization(compOrg);
+        t1.setAvailabilityStatus("AVAILABLE");
+        t1.setAvailabilityPercent(100);
+        t1.setEmploymentStartDate(LocalDate.of(2026, 6, 1));
+        t1.setDemoData(true);
 
         List<Trainee> trainees = new ArrayList<>(List.of(
                 t1,
@@ -212,6 +258,21 @@ public class DataInitializer implements CommandLineRunner {
             String dist = districts[idx % districts.length];
             String qual = quals[idx % quals.length];
             trainees.add(new Trainee(code, fn, ln, email, phone, dist, qual));
+        }
+        for (int i = 0; i < trainees.size(); i++) {
+            Trainee tr = trainees.get(i);
+            tr.setDemoData(true);
+            if (tr.getOrganization() == null) {
+                tr.setOrganization(i < 10 ? compOrg : instOrg);
+            }
+            if (i > 0 && i < 10) {
+                tr.setDepartment(i % 2 == 0 ? "Enterprise Analytics" : "Cloud Platform");
+                tr.setCurrentRole(i % 2 == 0 ? "Associate Analyst" : "Junior Software Engineer");
+                tr.setManager(employerUser);
+                tr.setAvailabilityStatus(i % 3 == 0 ? "PARTIAL" : "AVAILABLE");
+                tr.setAvailabilityPercent(i % 3 == 0 ? 50 : 100);
+                tr.setEmploymentStartDate(LocalDate.of(2026, 5, 15));
+            }
         }
         traineeRepository.saveAll(trainees);
 

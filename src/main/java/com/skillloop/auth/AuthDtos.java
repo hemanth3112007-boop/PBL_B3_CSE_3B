@@ -1,10 +1,13 @@
 package com.skillloop.auth;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.skillloop.org.Membership;
+import com.skillloop.org.OrganizationType;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.List;
 
 public class AuthDtos {
 
@@ -115,6 +118,42 @@ public class AuthDtos {
         }
     }
 
+    public static class MembershipInfo {
+        private Long id;
+        private Long organizationId;
+        private String organizationCode;
+        private String organizationName;
+        private OrganizationType organizationType;
+        private Role role;
+        private LocalDate startDate;
+        private LocalDate endDate;
+        private boolean active;
+
+        public MembershipInfo() {}
+
+        public MembershipInfo(Membership m) {
+            this.id = m.getId();
+            this.organizationId = m.getOrganization().getId();
+            this.organizationCode = m.getOrganization().getCode();
+            this.organizationName = m.getOrganization().getName();
+            this.organizationType = m.getOrganization().getType();
+            this.role = m.getRole();
+            this.startDate = m.getStartDate();
+            this.endDate = m.getEndDate();
+            this.active = m.isActive();
+        }
+
+        public Long getId() { return id; }
+        public Long getOrganizationId() { return organizationId; }
+        public String getOrganizationCode() { return organizationCode; }
+        public String getOrganizationName() { return organizationName; }
+        public OrganizationType getOrganizationType() { return organizationType; }
+        public Role getRole() { return role; }
+        public LocalDate getStartDate() { return startDate; }
+        public LocalDate getEndDate() { return endDate; }
+        public boolean isActive() { return active; }
+    }
+
     public static class AuthResponse {
         private String token;
         private String tokenType = "Bearer";
@@ -123,6 +162,8 @@ public class AuthDtos {
         private String email;
         private String fullName;
         private Role role;
+        private boolean demoData;
+        private List<MembershipInfo> memberships = List.of();
 
         public AuthResponse() {}
 
@@ -133,6 +174,12 @@ public class AuthDtos {
             this.email = email;
             this.fullName = fullName;
             this.role = role;
+        }
+
+        public AuthResponse(String token, Long id, String username, String email, String fullName, Role role, boolean demoData, List<MembershipInfo> memberships) {
+            this(token, id, username, email, fullName, role);
+            this.demoData = demoData;
+            this.memberships = memberships != null ? memberships : List.of();
         }
 
         public String getToken() {
@@ -190,6 +237,12 @@ public class AuthDtos {
         public void setRole(Role role) {
             this.role = role;
         }
+
+        public boolean isDemoData() { return demoData; }
+        public void setDemoData(boolean demoData) { this.demoData = demoData; }
+
+        public List<MembershipInfo> getMemberships() { return memberships; }
+        public void setMemberships(List<MembershipInfo> memberships) { this.memberships = memberships; }
     }
 
     public static class UserSummary {
@@ -199,6 +252,8 @@ public class AuthDtos {
         private String fullName;
         private Role role;
         private boolean active;
+        private boolean demoData;
+        private List<MembershipInfo> memberships = List.of();
 
         public UserSummary() {}
 
@@ -209,6 +264,12 @@ public class AuthDtos {
             this.fullName = user.getFullName();
             this.role = user.getRole();
             this.active = user.isActive();
+            this.demoData = user.isDemoData();
+        }
+
+        public UserSummary(User user, List<MembershipInfo> memberships) {
+            this(user);
+            this.memberships = memberships != null ? memberships : List.of();
         }
 
         public Long getId() {
@@ -234,6 +295,10 @@ public class AuthDtos {
         public boolean isActive() {
             return active;
         }
+
+        public boolean isDemoData() { return demoData; }
+
+        public List<MembershipInfo> getMemberships() { return memberships; }
     }
 }
 

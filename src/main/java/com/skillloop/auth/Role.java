@@ -4,6 +4,7 @@ public enum Role {
     ADMIN,
     INSTITUTE_STAFF,
     TRAINEE,
-    EMPLOYER
+    EMPLOYER,
+    MANAGER
 }
 

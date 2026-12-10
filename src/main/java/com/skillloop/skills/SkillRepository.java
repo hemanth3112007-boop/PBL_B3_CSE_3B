@@ -10,6 +10,7 @@ import java.util.Optional;
 public interface SkillRepository extends JpaRepository<Skill, Long> {
     Optional<Skill> findByNameIgnoreCase(String name);
     Optional<Skill> findByNormalizedKey(String normalizedKey);
+    Optional<Skill> findByNormalizedKeyIgnoreCase(String normalizedKey);
     List<Skill> findByCategory(SkillEnums.SkillCategory category);
     List<Skill> findByNameContainingIgnoreCase(String query);
 }

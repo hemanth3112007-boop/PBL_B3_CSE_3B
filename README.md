@@ -121,17 +121,6 @@ The React source lives in `frontend/`. Run `npm run dev` from the repository roo
 
 ## 🔐 Demo Accounts & Synthetic Dataset
 
-The platform automatically seeds **clearly labelled synthetic demonstration data**:
-* **105 Synthetic Trainees** (`TRN-2026-001` – `TRN-2026-105`) across 4 courses, 4 batches, and 6 districts
-* **6 Employer Job Postings** (TCS, Infosys, Swiggy, Accenture, Zoho)
-* **34 Longitudinal Follow-Ups** (3, 6, 12 months) & **20 Employment Verifications**
-* **4 Curriculum Improvement Recommendations** (including measured `+22%` cohort outcome)
+In local development (non-`postgres` profiles with `skillloop.seed.enabled=true`), `DataInitializer` seeds **clearly labelled synthetic demonstration data** (`isDemo = true`), including demo user accounts, synthetic trainees/employees, employer job postings, longitudinal follow-ups, and curriculum improvement recommendations.
 
-| Role | Username | Password | Portal |
-| :--- | :--- | :--- | :--- |
-| **Administrator / Lead Analyst** | `hemanth` | `hemanth123` | Admin Portal |
-| **System Administrator** | `admin` | `admin123` | Admin Portal |
-| **Demo Trainee (Pre-loaded Resume)** | `dhanush` | `trainee123` | Trainee Portal |
-| **Employer / Recruiter** | `tcs_recruiter` | `employer123` | Employer / Role Check |
-
-*(You can also click **New User (Register)** in the Sign In modal to create a brand-new blank Trainee account and test uploading your own PDF/DOCX resume.)*
+Demo credentials are not published in this README; see `DEMO_CREDENTIALS.local.md` in local development or click **New User (Register)** on the sign-in page to create a brand-new blank account.

@@ -14,4 +14,5 @@ public interface TraineeRepository extends JpaRepository<Trainee, Long> {
     List<Trainee> findByActiveTrue();
     List<Trainee> findByDistrictIgnoreCase(String district);
     List<Trainee> findByDistrictIgnoreCaseAndActiveTrue(String district);
+    List<Trainee> findByOrganizationIdAndActiveTrue(Long organizationId);
 }

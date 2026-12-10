@@ -32,7 +32,19 @@ export class ApiRequestError extends Error {
 }
 
 // 2. Auth Types
-export type UserRole = 'ADMIN' | 'INSTITUTE_STAFF' | 'TRAINEE' | 'EMPLOYER';
+export type UserRole = 'ADMIN' | 'INSTITUTE_STAFF' | 'TRAINEE' | 'EMPLOYER' | 'MANAGER';
+
+export interface MembershipInfo {
+  id: number;
+  organizationId: number;
+  organizationCode: string;
+  organizationName: string;
+  organizationType: 'INSTITUTE' | 'COMPANY';
+  role: UserRole;
+  startDate?: string;
+  endDate?: string;
+  active: boolean;
+}
 
 export interface AuthLoginData {
   token: string;
@@ -42,6 +54,8 @@ export interface AuthLoginData {
   email: string;
   fullName: string;
   role: UserRole;
+  demoData?: boolean;
+  memberships?: MembershipInfo[];
 }
 
 export interface UserSummary {
@@ -51,6 +65,8 @@ export interface UserSummary {
   fullName: string;
   role: UserRole;
   active: boolean;
+  demoData?: boolean;
+  memberships?: MembershipInfo[];
 }
 
 // 3. Training Core Types
@@ -389,4 +405,212 @@ export interface ActiveRoleGapContext {
   jobDescriptionText?: string;
   requiredSkills: string[];
   result: SkillGapResult;
+}
+
+// 9. Claims, Evidence & Verification Types (Phase 2)
+export type ClaimSource = 'SELF_REPORTED' | 'RESUME_EXTRACTED' | 'COURSE_COMPLETION' | 'PROJECT_OUTCOME';
+export type VisibilityState = 'PRIVATE' | 'SUBMITTED' | 'EMPLOYER_VISIBLE' | 'WITHDRAWN';
+export type ClaimVerificationStatus =
+  | 'UNVERIFIED'
+  | 'PENDING'
+  | 'DELIVERED'
+  | 'EMPLOYER_CONFIRMED'
+  | 'INDEPENDENTLY_CORROBORATED'
+  | 'REJECTED'
+  | 'DISPUTED'
+  | 'EXPIRED'
+  | 'APPEALED';
+export type ContactProvenance = 'CLAIMANT_SUPPLIED' | 'ISSUER_DOMAIN_VERIFIED' | 'INSTITUTE_REGISTRY';
+export type EvidenceType = 'CERTIFICATE' | 'ASSESSMENT' | 'WORK_SAMPLE' | 'PROJECT_DELIVERABLE' | 'RESUME_QUOTE' | 'OTHER';
+
+export interface EvidenceView {
+  id: number;
+  skillClaimId?: number;
+  evidenceType: EvidenceType;
+  title: string;
+  urlOrReference?: string;
+  visibility: VisibilityState;
+  createdAt: string;
+}
+
+export interface SkillClaimView {
+  id: number;
+  skillId: number;
+  skillName: string;
+  normalizedKey: string;
+  source: ClaimSource;
+  proficiency: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
+  extractionConfidence?: number;
+  evidenceQuote?: string;
+  visibility: VisibilityState;
+  verificationStatus: ClaimVerificationStatus;
+  modelName?: string;
+  promptVersion?: string;
+  extractedAt?: string;
+  correctedByEmployee: boolean;
+  citedInCompletedAssignment: boolean;
+  evidences: EvidenceView[];
+}
+
+export interface VerificationStatusHistoryItem {
+  id: number;
+  fromStatus?: ClaimVerificationStatus;
+  toStatus: ClaimVerificationStatus;
+  changedBy: string;
+  reason?: string;
+  changedAt: string;
+}
+
+export interface VerificationRequestView {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  subjectType: 'SKILL_CLAIM' | 'CERTIFICATION' | 'EMPLOYMENT_OUTCOME' | 'PROJECT_RESULT';
+  subjectId: number;
+  issuerName: string;
+  issuerContactEmail?: string;
+  contactProvenance: ContactProvenance;
+  certificateOrRefId?: string;
+  consentGiven: boolean;
+  visibilityChoice: VisibilityState;
+  status: ClaimVerificationStatus;
+  reviewerNotes?: string;
+  conflictFlag: boolean;
+  conflictDetails?: string;
+  appealReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  history: VerificationStatusHistoryItem[];
+}
+
+// 10. Private Exploration Types (Phase 3)
+export interface TargetRoleView {
+  id: number;
+  companyName: string;
+  roleTitle: string;
+  jobDescriptionText?: string;
+  requiredSkills: string[];
+  preferredSkills: string[];
+  sourceUrl?: string;
+  retrievedAt?: string;
+  sourceStale: boolean;
+  createdAt: string;
+}
+
+export interface PrivateExplorationView {
+  id: number;
+  targetRoleId: number;
+  companyName: string;
+  roleTitle: string;
+  matchedSkills: string[];
+  missingSkills: string[];
+  uncertainSkills: string[];
+  readinessPercentage: number;
+  readinessFormula: string;
+  explanation: string;
+  stale: boolean;
+  lastRunAt: string;
+}
+
+// 11. Employer Staffing & Projects Types (Phase 4)
+export interface ProjectRoleView {
+  id: number;
+  projectId: number;
+  title: string;
+  requiredSkills: string[];
+  preferredSkills: string[];
+  proficiencyLevel: string;
+  minExperienceYears: number;
+  minAvailabilityPercent: number;
+  constraints?: string;
+}
+
+export interface ProjectView {
+  id: number;
+  name: string;
+  description?: string;
+  status: 'PLANNING' | 'ACTIVE' | 'STAFFED' | 'COMPLETED';
+  startDate?: string;
+  endDate?: string;
+  teamSizeNeeded: number;
+  owningManagerName?: string;
+  demoData: boolean;
+  roles: ProjectRoleView[];
+}
+
+export interface RequirementEvidence {
+  skillName: string;
+  verificationStatus: ClaimVerificationStatus;
+  source: ClaimSource;
+  evidenceQuote: string;
+}
+
+export interface CandidateComparisonRow {
+  employeeId: number;
+  employeeName: string;
+  department?: string;
+  currentRole?: string;
+  availabilityStatus?: string;
+  availabilityPercent: number;
+  availabilityOk: boolean;
+  matchedRequirements: RequirementEvidence[];
+  missingRequirements: string[];
+  uncertainRequirements: RequirementEvidence[];
+  readinessPercentage: number;
+  readinessFormula: string;
+}
+
+export interface StaffingComparisonView {
+  projectRoleId: number;
+  projectRoleTitle: string;
+  lastRunAt: string;
+  stale: boolean;
+  candidates: CandidateComparisonRow[];
+}
+
+export interface AssignedTrainingView {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  projectRoleId: number;
+  projectRoleTitle: string;
+  projectName: string;
+  targetSkillName: string;
+  rationale: string;
+  deadline?: string;
+  milestones?: string;
+  requiredEvidenceType: EvidenceType;
+  status: 'ASSIGNED' | 'IN_PROGRESS' | 'EVIDENCE_SUBMITTED' | 'MANAGER_APPROVED' | 'NEEDS_REVISION';
+  submittedEvidenceTitle?: string;
+  submittedEvidenceUrl?: string;
+  managerReviewNotes?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface AssignmentView {
+  id: number;
+  projectRoleId: number;
+  projectRoleTitle: string;
+  projectName: string;
+  employeeId: number;
+  employeeName: string;
+  decidedByUsername: string;
+  decision: 'PROPOSED' | 'ASSIGNED' | 'REJECTED' | 'COMPLETED';
+  rationale: string;
+  decidedAt: string;
+}
+
+export interface AuditEventView {
+  id: number;
+  actorUserId?: number;
+  actorUsername: string;
+  actorRole: string;
+  subjectEmployeeId?: number;
+  resourceType: string;
+  resourceId?: number;
+  action: string;
+  details: string;
+  timestamp: string;
 }

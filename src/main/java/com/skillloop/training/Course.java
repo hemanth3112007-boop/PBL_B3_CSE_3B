@@ -1,5 +1,6 @@
 package com.skillloop.training;
 
+import com.skillloop.org.Organization;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -34,6 +35,14 @@ public class Course {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @Column
+    private Boolean demoData = false;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -122,6 +131,22 @@ public class Course {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isDemoData() {
+        return Boolean.TRUE.equals(demoData);
+    }
+
+    public void setDemoData(boolean demoData) {
+        this.demoData = demoData;
+    }
+
+    public Organization getOrganization() {
+        return organization;
+    }
+
+    public void setOrganization(Organization organization) {
+        this.organization = organization;
     }
 
     public LocalDateTime getCreatedAt() {

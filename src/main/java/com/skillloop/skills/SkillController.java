@@ -1,7 +1,9 @@
 package com.skillloop.skills;
 
 import com.skillloop.auth.User;
+import com.skillloop.claims.ClaimAndVerificationService;
 import com.skillloop.common.ApiResponse;
+import com.skillloop.training.Trainee;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,16 +34,22 @@ public class SkillController {
 
     private final SkillService skillService;
     private final AiSkillExtractionService aiExtractionService;
+    private final SkillIntelligenceProvider skillIntelligenceProvider;
+    private final ClaimAndVerificationService claimService;
     private final ResumeRecordRepository resumeRecordRepository;
     private final CompanyRoleIntelService companyRoleIntelService;
 
     public SkillController(
             SkillService skillService,
             AiSkillExtractionService aiExtractionService,
+            SkillIntelligenceProvider skillIntelligenceProvider,
+            ClaimAndVerificationService claimService,
             ResumeRecordRepository resumeRecordRepository,
             CompanyRoleIntelService companyRoleIntelService) {
         this.skillService = skillService;
         this.aiExtractionService = aiExtractionService;
+        this.skillIntelligenceProvider = skillIntelligenceProvider;
+        this.claimService = claimService;
         this.resumeRecordRepository = resumeRecordRepository;
         this.companyRoleIntelService = companyRoleIntelService;
     }
@@ -90,8 +98,12 @@ public class SkillController {
     @PostMapping("/extract")
     @Operation(summary = "AI-assisted extraction of skills from raw job description or text")
     public ResponseEntity<ApiResponse<SkillDtos.ExtractSkillsResponse>> extractSkills(@Valid @RequestBody SkillDtos.ExtractSkillsRequest request) {
-        List<String> extracted = aiExtractionService.extractSkills(request.getText());
-        String summary = String.format("Identified %d relevant industry skills from input text", extracted.size());
+        SkillIntelligenceProvider.ExtractionResult res = skillIntelligenceProvider.extractFromResume(request.getText());
+        List<String> extracted = res.claims().stream().map(SkillIntelligenceProvider.ExtractedSkillFact::skill).distinct().toList();
+        if (extracted.isEmpty()) {
+            extracted = aiExtractionService.extractSkills(request.getText());
+        }
+        String summary = String.format("Identified %d relevant industry skills via %s (%s)", extracted.size(), res.modelName(), res.promptVersion());
         return ResponseEntity.ok(ApiResponse.ok(new SkillDtos.ExtractSkillsResponse(extracted, summary)));
     }
 
@@ -133,7 +145,14 @@ public class SkillController {
             return ResponseEntity.badRequest().body(ApiResponse.error("No readable text found in the uploaded resume."));
         }
 
-        List<String> extractedSkills = aiExtractionService.extractSkills(content);
+        SkillIntelligenceProvider.ExtractionResult extraction = skillIntelligenceProvider.extractFromResume(content);
+        List<String> extractedSkills = extraction.claims().stream()
+                .map(SkillIntelligenceProvider.ExtractedSkillFact::skill)
+                .distinct()
+                .collect(Collectors.toList());
+        if (extractedSkills.isEmpty()) {
+            extractedSkills = aiExtractionService.extractSkills(content);
+        }
         Map<String, String> skillCategories = new LinkedHashMap<>();
         for (String s : extractedSkills) {
             skillCategories.put(s, aiExtractionService.categorizeSkill(s).name());
@@ -223,6 +242,13 @@ public class SkillController {
             record.setQualityScore((int) Math.round((passedChecks * 100.0) / 6.0));
             record.setUpdatedAt(LocalDateTime.now());
             resumeRecordRepository.save(record);
+
+            try {
+                Trainee employee = claimService.resolveEmployeeForUser(user);
+                claimService.syncResumeExtractedClaims(employee, extractedSkills, extraction.modelName(), extraction.promptVersion());
+            } catch (Exception ignored) {
+                // If user has no Trainee/EmployeeProfile record, skip claim sync
+            }
         }
 
         return ResponseEntity.ok(ApiResponse.ok("Resume analyzed successfully", response));

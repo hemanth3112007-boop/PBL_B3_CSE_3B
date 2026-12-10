@@ -8,6 +8,7 @@ public class SpaForwardController {
 
     @GetMapping(value = {
         "/",
+        "/signin",
         "/skyline",
         "/portfolio",
         "/gap-engine",
@@ -17,7 +18,9 @@ public class SpaForwardController {
         "/outcomes-tracker",
         "/analytics-hub",
         "/trainee-hub",
-        "/admin-hub"
+        "/admin-hub",
+        "/employer-hub",
+        "/institute-hub"
     })
     public String forwardSpaRoutes() {
         return "forward:/index.html";

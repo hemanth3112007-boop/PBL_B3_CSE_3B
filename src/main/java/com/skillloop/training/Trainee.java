@@ -1,6 +1,7 @@
 package com.skillloop.training;
 
 import com.skillloop.auth.User;
+import com.skillloop.org.Organization;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,6 +52,34 @@ public class Trainee {
 
     @Column(nullable = false)
     private boolean active = true; // Soft deletion/deactivation flag
+
+    // Employee profile fields (Company scope)
+    @Column(length = 100)
+    private String department;
+
+    @Column(name = "job_role_title", length = 120)
+    private String currentRole;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_user_id")
+    private User manager;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @Column(length = 30)
+    private String availabilityStatus = "AVAILABLE";
+
+    private Integer availabilityPercent = 100;
+
+    private LocalDate employmentStartDate;
+    private LocalDate employmentEndDate;
+
+    @Column
+    private Boolean demoData = false;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -182,6 +211,33 @@ public class Trainee {
     public void setActive(boolean active) {
         this.active = active;
     }
+
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
+
+    public String getCurrentRole() { return currentRole; }
+    public void setCurrentRole(String currentRole) { this.currentRole = currentRole; }
+
+    public User getManager() { return manager; }
+    public void setManager(User manager) { this.manager = manager; }
+
+    public Organization getOrganization() { return organization; }
+    public void setOrganization(Organization organization) { this.organization = organization; }
+
+    public String getAvailabilityStatus() { return availabilityStatus; }
+    public void setAvailabilityStatus(String availabilityStatus) { this.availabilityStatus = availabilityStatus; }
+
+    public Integer getAvailabilityPercent() { return availabilityPercent; }
+    public void setAvailabilityPercent(Integer availabilityPercent) { this.availabilityPercent = availabilityPercent; }
+
+    public LocalDate getEmploymentStartDate() { return employmentStartDate; }
+    public void setEmploymentStartDate(LocalDate employmentStartDate) { this.employmentStartDate = employmentStartDate; }
+
+    public LocalDate getEmploymentEndDate() { return employmentEndDate; }
+    public void setEmploymentEndDate(LocalDate employmentEndDate) { this.employmentEndDate = employmentEndDate; }
+
+    public boolean isDemoData() { return Boolean.TRUE.equals(demoData); }
+    public void setDemoData(boolean demoData) { this.demoData = demoData; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

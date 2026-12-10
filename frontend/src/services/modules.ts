@@ -30,6 +30,17 @@ import {
   CompanyRoleIntelResult,
   LearningProgressItem,
   ProgressStatus,
+  SkillClaimView,
+  EvidenceView,
+  VerificationRequestView,
+  TargetRoleView,
+  PrivateExplorationView,
+  ProjectView,
+  ProjectRoleView,
+  StaffingComparisonView,
+  AssignedTrainingView,
+  AssignmentView,
+  AuditEventView,
 } from '../types/api';
 import {
   normalizeAssessment,
@@ -385,5 +396,183 @@ export const LearningProgressService = {
         status,
       }),
     });
+  },
+};
+
+// 8. Claims, Evidence & Verification Service (Phase 2)
+export const ClaimsService = {
+  getMyClaims(): Promise<SkillClaimView[]> {
+    return apiRequest<SkillClaimView[]>('/claims/me');
+  },
+  saveClaim(payload: {
+    skillName: string;
+    proficiency?: string;
+    evidenceQuote?: string;
+    visibility?: string;
+  }): Promise<SkillClaimView> {
+    return apiRequest<SkillClaimView>('/claims/me', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  submitToEmployer(claimId: number): Promise<SkillClaimView> {
+    return apiRequest<SkillClaimView>(`/claims/me/${claimId}/submit`, { method: 'POST' });
+  },
+  withdrawVisibility(claimId: number): Promise<SkillClaimView> {
+    return apiRequest<SkillClaimView>(`/claims/me/${claimId}/withdraw`, { method: 'POST' });
+  },
+  addEvidence(payload: {
+    skillClaimId?: number;
+    evidenceType: string;
+    title: string;
+    urlOrReference?: string;
+    visibility?: string;
+  }): Promise<EvidenceView> {
+    return apiRequest<EvidenceView>('/claims/me/evidence', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getMyVerifications(): Promise<VerificationRequestView[]> {
+    return apiRequest<VerificationRequestView[]>('/claim-verifications/me');
+  },
+  createVerification(payload: {
+    subjectType: string;
+    subjectId: number;
+    issuerName: string;
+    issuerContactEmail?: string;
+    contactProvenance: string;
+    certificateOrRefId?: string;
+    consentGiven: boolean;
+    visibilityChoice: string;
+  }): Promise<VerificationRequestView> {
+    return apiRequest<VerificationRequestView>('/claim-verifications/me', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  appealVerification(requestId: number, reason: string): Promise<VerificationRequestView> {
+    return apiRequest<VerificationRequestView>(`/claim-verifications/me/${requestId}/appeal`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+  getAllVerifications(): Promise<VerificationRequestView[]> {
+    return apiRequest<VerificationRequestView[]>('/claim-verifications');
+  },
+  reviewVerification(
+    requestId: number,
+    payload: { newStatus: string; reviewerNotes?: string; conflictFlag?: boolean; conflictDetails?: string }
+  ): Promise<VerificationRequestView> {
+    return apiRequest<VerificationRequestView>(`/claim-verifications/${requestId}/review`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...payload, initiatedByAi: false }),
+    });
+  },
+};
+
+// 9. Private Employee Exploration Service (Phase 3)
+export const PrivateExplorationService = {
+  getMyTargetRoles(): Promise<TargetRoleView[]> {
+    return apiRequest<TargetRoleView[]>('/private-exploration/target-roles');
+  },
+  createTargetRole(payload: {
+    companyName: string;
+    roleTitle: string;
+    jobDescriptionText?: string;
+    requiredSkills?: string[];
+    sourceUrl?: string;
+  }): Promise<TargetRoleView> {
+    return apiRequest<TargetRoleView>('/private-exploration/target-roles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  analyzeRole(targetRoleId: number): Promise<PrivateExplorationView> {
+    return apiRequest<PrivateExplorationView>(`/private-exploration/analyze/${targetRoleId}`, {
+      method: 'POST',
+    });
+  },
+  getMyExplorations(): Promise<PrivateExplorationView[]> {
+    return apiRequest<PrivateExplorationView[]>('/private-exploration/analyses');
+  },
+};
+
+// 10. Employer Staffing, Projects & Assigned Training Service (Phase 4)
+export const StaffingService = {
+  listProjects(): Promise<ProjectView[]> {
+    return apiRequest<ProjectView[]>('/staffing/projects');
+  },
+  createProject(payload: { name: string; description?: string; teamSizeNeeded?: number }): Promise<ProjectView> {
+    return apiRequest<ProjectView>('/staffing/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  addProjectRole(
+    projectId: number,
+    payload: { title: string; requiredSkills: string[]; minAvailabilityPercent?: number }
+  ): Promise<ProjectRoleView> {
+    return apiRequest<ProjectRoleView>(`/staffing/projects/${projectId}/roles`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  compareCandidates(projectRoleId: number): Promise<StaffingComparisonView> {
+    return apiRequest<StaffingComparisonView>(`/staffing/roles/${projectRoleId}/compare`);
+  },
+  assignTraining(payload: {
+    employeeId: number;
+    projectRoleId: number;
+    targetSkillName: string;
+    rationale: string;
+    deadline?: string;
+    milestones?: string;
+  }): Promise<AssignedTrainingView> {
+    return apiRequest<AssignedTrainingView>('/staffing/training', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getAllTrainings(): Promise<AssignedTrainingView[]> {
+    return apiRequest<AssignedTrainingView[]>('/staffing/training');
+  },
+  getMyTrainings(): Promise<AssignedTrainingView[]> {
+    return apiRequest<AssignedTrainingView[]>('/staffing/training/me');
+  },
+  submitTrainingEvidence(
+    trainingId: number,
+    payload: { evidenceTitle: string; evidenceUrl?: string }
+  ): Promise<AssignedTrainingView> {
+    return apiRequest<AssignedTrainingView>(`/staffing/training/${trainingId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  reviewTrainingEvidence(
+    trainingId: number,
+    payload: { approved: boolean; notes?: string }
+  ): Promise<AssignedTrainingView> {
+    return apiRequest<AssignedTrainingView>(`/staffing/training/${trainingId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  decideAssignment(payload: {
+    projectRoleId: number;
+    employeeId: number;
+    decision: string;
+    rationale: string;
+  }): Promise<AssignmentView> {
+    return apiRequest<AssignmentView>('/staffing/assignments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  listAssignments(): Promise<AssignmentView[]> {
+    return apiRequest<AssignmentView[]>('/staffing/assignments');
+  },
+  getAuditEvents(): Promise<AuditEventView[]> {
+    return apiRequest<AuditEventView[]>('/audit-events');
   },
 };

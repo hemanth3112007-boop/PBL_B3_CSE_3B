@@ -11,15 +11,19 @@ import {
   LayoutDashboard,
   Users,
   Sun,
-  Moon
+  Moon,
+  Briefcase,
+  Award,
 } from 'lucide-react';
 
-export type PortalMode = 'trainee' | 'admin';
+export type PortalMode = 'trainee' | 'employer' | 'admin';
 
 export type PageId =
   | 'skyline'
   | 'signin'
   | 'trainee-hub'
+  | 'claims-hub'
+  | 'employer-hub'
   | 'admin-hub'
   | 'admin-resume-intel'
   | 'portfolio'
@@ -37,6 +41,8 @@ interface SidebarProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   portalMode?: PortalMode;
+  allowedPortals?: PortalMode[];
+  isDemoData?: boolean;
   onSwitchPortal?: (mode: PortalMode) => void;
 }
 
@@ -47,20 +53,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   theme = 'dark',
   onToggleTheme,
   portalMode = 'trainee',
+  allowedPortals = ['trainee'],
+  isDemoData = false,
   onSwitchPortal,
 }) => {
   const traineeNav = [
     {
       id: 'trainee-hub' as PageId,
       number: '01',
-      label: 'Trainee Dashboard',
-      subtitle: 'Training, Resume & Follow-ups',
+      label: 'Individual Dashboard',
+      subtitle: 'Profile, Resume & Follow-ups',
       icon: LayoutDashboard,
       badge: 'Portal',
     },
     {
-      id: 'resume-checker' as PageId,
+      id: 'claims-hub' as PageId,
       number: '02',
+      label: 'Claims & Training',
+      subtitle: 'Visibility, Evidence & Assigned',
+      icon: Award,
+      badge: 'Trust',
+    },
+    {
+      id: 'resume-checker' as PageId,
+      number: '03',
       label: 'Resume Upload & Check',
       subtitle: 'PDF, DOCX & Skill Scan',
       icon: UploadCloud,
@@ -68,35 +84,67 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'jd-matcher' as PageId,
-      number: '03',
-      label: 'Job Role Matching',
-      subtitle: 'Resume & JD Skill Comparison',
+      number: '04',
+      label: 'Private Role Matching',
+      subtitle: 'Private Career Exploration',
       icon: FileText,
     },
     {
       id: 'gap-engine' as PageId,
-      number: '04',
+      number: '05',
       label: 'Skill-Gap Report',
       subtitle: 'Role Benchmarks & Gaps',
       icon: Target,
     },
     {
       id: 'sheet-tracker' as PageId,
-      number: '05',
+      number: '06',
       label: 'Bridge Roadmap',
       subtitle: 'Learning & Practice Sheet',
       icon: CheckSquare,
     },
     {
       id: 'portfolio' as PageId,
-      number: '06',
+      number: '07',
       label: 'My Skill Portfolio',
       subtitle: 'Resume, Training & Outcomes',
       icon: User,
     },
     {
       id: 'skyline' as PageId,
-      number: '07',
+      number: '08',
+      label: '3D Campus View',
+      subtitle: 'Master-Planned Tech Park',
+      icon: Building2,
+    },
+  ];
+
+  const employerNav = [
+    {
+      id: 'employer-hub' as PageId,
+      number: '01',
+      label: 'Staffing & Projects',
+      subtitle: 'Roles, Candidates & Training',
+      icon: Briefcase,
+      badge: 'Company',
+    },
+    {
+      id: 'outcomes-tracker' as PageId,
+      number: '02',
+      label: 'Verification Queue',
+      subtitle: 'Confirm Claims & Evidence',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'analytics-hub' as PageId,
+      number: '03',
+      label: 'Company Analytics',
+      subtitle: 'Unfilled Skills & Readiness',
+      icon: BarChart3,
+    },
+    {
+      id: 'skyline' as PageId,
+      number: '04',
       label: '3D Campus View',
       subtitle: 'Master-Planned Tech Park',
       icon: Building2,
@@ -143,7 +191,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
-  const navItems = portalMode === 'admin' ? adminNav : traineeNav;
+  const navItems = portalMode === 'admin' ? adminNav : portalMode === 'employer' ? employerNav : traineeNav;
 
   return (
     <aside
@@ -152,35 +200,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }`}
     >
       <div>
-        {/* Brand Header + Two-Interface Portal Switcher */}
+        {/* Brand Header + Scoped Portal Switcher */}
         <div
           className={`p-4 border-b space-y-3 ${
             theme === 'light' ? 'bg-slate-50/80 border-slate-200' : 'bg-black/80 border-white/10'
           }`}
         >
-          <span className="font-bold text-base text-[#F8FAFC] tracking-tight block">SkillLoop AI</span>
-          {onSwitchPortal && (
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/50 border border-white/10 text-[11px] font-mono">
-              <button
-                onClick={() => onSwitchPortal('trainee')}
-                className={`py-1.5 rounded-lg transition-colors ${
-                  portalMode === 'trainee'
-                    ? 'bg-sky-500 text-black font-semibold'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
-              >
-                Trainee
-              </button>
-              <button
-                onClick={() => onSwitchPortal('admin')}
-                className={`py-1.5 rounded-lg transition-colors ${
-                  portalMode === 'admin'
-                    ? 'bg-purple-500 text-black font-semibold'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
-              >
-                Admin
-              </button>
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-base text-[#F8FAFC] tracking-tight block">SkillLoop AI</span>
+            {isDemoData && (
+              <span className="rounded bg-amber-500/20 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-mono text-amber-300">
+                DEMO DATA
+              </span>
+            )}
+          </div>
+          {onSwitchPortal && allowedPortals.length > 1 && (
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono">
+              {allowedPortals.includes('trainee') && (
+                <button
+                  onClick={() => onSwitchPortal('trainee')}
+                  className={`py-1.5 rounded-lg transition-colors ${
+                    portalMode === 'trainee'
+                      ? 'bg-sky-500 text-black font-semibold'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Individual
+                </button>
+              )}
+              {allowedPortals.includes('employer') && (
+                <button
+                  onClick={() => onSwitchPortal('employer')}
+                  className={`py-1.5 rounded-lg transition-colors ${
+                    portalMode === 'employer'
+                      ? 'bg-emerald-500 text-black font-semibold'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Employer
+                </button>
+              )}
+              {allowedPortals.includes('admin') && (
+                <button
+                  onClick={() => onSwitchPortal('admin')}
+                  className={`py-1.5 rounded-lg transition-colors ${
+                    portalMode === 'admin'
+                      ? 'bg-purple-500 text-black font-semibold'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Institute
+                </button>
+              )}
             </div>
           )}
         </div>

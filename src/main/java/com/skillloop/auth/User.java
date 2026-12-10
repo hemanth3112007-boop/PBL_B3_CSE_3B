@@ -31,6 +31,9 @@ public class User {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column
+    private Boolean demoData = false;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -100,6 +103,14 @@ public class User {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isDemoData() {
+        return Boolean.TRUE.equals(demoData);
+    }
+
+    public void setDemoData(boolean demoData) {
+        this.demoData = demoData;
     }
 
     public LocalDateTime getCreatedAt() {

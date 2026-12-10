@@ -8,11 +8,12 @@ import {
   UploadCloud,
   Sparkles,
 } from 'lucide-react';
-import { SkillsService } from '../services/modules';
+import { PrivateExplorationService, SkillsService } from '../services/modules';
 import {
   ActiveRoleGapContext,
   CompanyRoleIntelResult,
   JobRequirement,
+  PrivateExplorationView,
   SavedResumeRecord,
   SkillGapResult,
 } from '../types/api';
@@ -40,6 +41,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   const [selectedJobId, setSelectedJobId] = useState<string>('custom');
 
   const [result, setResult] = useState<SkillGapResult | null>(activeRoleGap?.result || null);
+  const [privateExploration, setPrivateExploration] = useState<PrivateExplorationView | null>(null);
   const [extracted, setExtracted] = useState<string[]>(activeRoleGap?.requiredSkills || []);
   const [fetchingRole, setFetchingRole] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,6 +75,19 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
     const gap = await SkillsService.analyzeGap(traineeSkills, requiredSkills);
     setExtracted(requiredSkills);
     setResult(gap);
+    try {
+      const target = await PrivateExplorationService.createTargetRole({
+        companyName: meta.company || 'Target Company',
+        roleTitle: meta.roleTitle || 'Target Role',
+        jobDescriptionText: meta.jobDescriptionText,
+        requiredSkills,
+        sourceUrl: meta.sourceUrl,
+      });
+      const exp = await PrivateExplorationService.analyzeRole(target.id);
+      setPrivateExploration(exp);
+    } catch {
+      // Non-employee roles or unauthenticated sessions skip private exploration persistence
+    }
     onGapAnalyzed({
       company: meta.company,
       roleTitle: meta.roleTitle,
@@ -324,6 +339,21 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {privateExploration && (
+              <div className="mt-4 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs space-y-1">
+                <div className="flex items-center justify-between text-sky-300 font-semibold">
+                  <span>Private Career Exploration Saved (Invisible to Employers)</span>
+                  {privateExploration.stale && <span className="text-amber-300">Stale — re-run recommended</span>}
+                </div>
+                <div className="font-mono text-neutral-300">Formula: {privateExploration.readinessFormula}</div>
+                {privateExploration.uncertainSkills?.length > 0 && (
+                  <div className="text-amber-300">
+                    Unverified / Self-Reported: {privateExploration.uncertainSkills.join(', ')}
+                  </div>
+                )}
               </div>
             )}
           </div>

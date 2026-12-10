@@ -98,10 +98,6 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (environment.acceptsProfiles(Profiles.of("postgres"))) {
-            log.info("PostgreSQL profile active: skipping synthetic demo seeding.");
-            return;
-        }
         if (!seedEnabled || userRepository.count() > 0) {
             log.info("Database already seeded or seeding disabled.");
             return;

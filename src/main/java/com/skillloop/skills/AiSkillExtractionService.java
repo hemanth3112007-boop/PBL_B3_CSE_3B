@@ -61,6 +61,51 @@ public class AiSkillExtractionService {
         SKILL_TAXONOMY.put("Linux", SkillEnums.SkillCategory.CLOUD_DEVOPS);
         SKILL_TAXONOMY.put("CI/CD", SkillEnums.SkillCategory.CLOUD_DEVOPS);
 
+        // Modern Backend, Data, ML, QA & Systems
+        SKILL_TAXONOMY.put("HTML", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("CSS", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Go", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Rust", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Kotlin", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Swift", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("C#", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Scala", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("GraphQL", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("MongoDB", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("Redis", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("Kafka", SkillEnums.SkillCategory.CLOUD_DEVOPS);
+        SKILL_TAXONOMY.put("Apache Spark", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("Airflow", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("PyTorch", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("TensorFlow", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("Scikit-learn", SkillEnums.SkillCategory.DATA_AI);
+        SKILL_TAXONOMY.put("Terraform", SkillEnums.SkillCategory.CLOUD_DEVOPS);
+        SKILL_TAXONOMY.put("Jenkins", SkillEnums.SkillCategory.CLOUD_DEVOPS);
+        SKILL_TAXONOMY.put("Selenium", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Playwright", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Figma", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Jira", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("System Design", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("Cybersecurity", SkillEnums.SkillCategory.CLOUD_DEVOPS);
+        SKILL_TAXONOMY.put("Networking", SkillEnums.SkillCategory.CLOUD_DEVOPS);
+        SKILL_TAXONOMY.put("Embedded Systems", SkillEnums.SkillCategory.TECHNICAL);
+        SKILL_TAXONOMY.put("RTOS", SkillEnums.SkillCategory.TECHNICAL);
+
+        // Engineering, Aerospace, Enterprise & Business Domains
+        SKILL_TAXONOMY.put("MATLAB", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Simulink", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("SolidWorks", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("AutoCAD", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Systems Engineering", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("Requirements Management", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("Risk Management", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("Safety Engineering", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("Project Management", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("Financial Modeling", SkillEnums.SkillCategory.DOMAIN_KNOWLEDGE);
+        SKILL_TAXONOMY.put("SAP", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Salesforce", SkillEnums.SkillCategory.TOOL);
+        SKILL_TAXONOMY.put("Stakeholder Management", SkillEnums.SkillCategory.SOFT_SKILL);
+
         // Soft Skills & Professional
         SKILL_TAXONOMY.put("Communication", SkillEnums.SkillCategory.SOFT_SKILL);
         SKILL_TAXONOMY.put("Problem Solving", SkillEnums.SkillCategory.SOFT_SKILL);
@@ -75,13 +120,20 @@ public class AiSkillExtractionService {
         }
 
         Set<String> matched = new LinkedHashSet<>();
-        String lowerText = " " + text.toLowerCase() + " ";
 
         for (Map.Entry<String, SkillEnums.SkillCategory> entry : SKILL_TAXONOMY.entrySet()) {
             String skill = entry.getKey();
-            // Handle word boundary correctly even for skills with symbols like C++
+            if ("Go".equals(skill)) {
+                // Match capitalized Go or explicit Golang to avoid English verb false positives
+                if (Pattern.compile("\\bGo\\b").matcher(text).find()
+                        || Pattern.compile("\\bGolang\\b", Pattern.CASE_INSENSITIVE).matcher(text).find()) {
+                    matched.add(skill);
+                }
+                continue;
+            }
+            // Handle word boundary correctly even for skills with symbols like C++ or C#
             String boundaryStart = Character.isLetterOrDigit(skill.charAt(0)) ? "\\b" : "(?<!\\S)";
-            String boundaryEnd = Character.isLetterOrDigit(skill.charAt(skill.length() - 1)) ? "\\b" : "(?![a-zA-Z0-9+])";
+            String boundaryEnd = Character.isLetterOrDigit(skill.charAt(skill.length() - 1)) ? "\\b" : "(?![a-zA-Z0-9+#])";
             Pattern pattern = Pattern.compile(boundaryStart + Pattern.quote(skill) + boundaryEnd, Pattern.CASE_INSENSITIVE);
             Matcher matcher = pattern.matcher(text);
             if (matcher.find()) {

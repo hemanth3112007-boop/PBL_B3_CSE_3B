@@ -68,6 +68,14 @@ public class EmploymentFollowUpController {
         if (authentication != null && followUp.getTrainee() != null) {
             ownershipService.verifyTraineeOwnership(authentication, followUp.getTrainee().getId());
         }
+        boolean isStaffOrAdmin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equalsIgnoreCase("ROLE_ADMIN")
+                        || a.getAuthority().equalsIgnoreCase("ROLE_INSTITUTE_STAFF"));
+        if (!isStaffOrAdmin) {
+            request.setRecordedByStaff(null);
+        } else if (request.getRecordedByStaff() == null || request.getRecordedByStaff().isBlank()) {
+            request.setRecordedByStaff(authentication.getName());
+        }
         EmploymentFollowUp updated = followUpService.recordResponse(id, request);
         return ResponseEntity.ok(ApiResponse.ok("Follow-up response recorded successfully", updated));
     }

@@ -80,7 +80,11 @@ public class EmploymentVerificationController {
     @Operation(summary = "Review and approve/flag an employment verification record")
     public ResponseEntity<ApiResponse<EmploymentVerification>> review(
             @PathVariable Long id,
-            @Valid @RequestBody EmploymentDtos.ReviewVerificationRequest request) {
+            @Valid @RequestBody EmploymentDtos.ReviewVerificationRequest request,
+            Authentication authentication) {
+        if (authentication != null) {
+            request.setReviewedByStaff(authentication.getName());
+        }
         EmploymentVerification updated = verificationService.reviewVerification(id, request);
         return ResponseEntity.ok(ApiResponse.ok("Verification reviewed successfully", updated));
     }

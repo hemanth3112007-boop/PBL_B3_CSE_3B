@@ -8,6 +8,7 @@ import com.skillloop.claims.SkillClaimRepository;
 import com.skillloop.common.ResourceNotFoundException;
 import com.skillloop.skills.SkillIntelligenceProvider;
 import com.skillloop.training.Trainee;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,12 +47,13 @@ public class PrivateExplorationService {
         role.setEmployee(employee);
         role.setCompanyName(req.getCompanyName().trim());
         role.setRoleTitle(req.getRoleTitle().trim());
-        role.setJobDescriptionText(req.getJobDescriptionText());
+        String rawJd = req.getJobDescriptionText();
+        role.setJobDescriptionText(truncate(rawJd, 4000));
 
         List<String> required = req.getRequiredSkills();
         List<String> preferred = req.getPreferredSkills();
-        if ((required == null || required.isEmpty()) && req.getJobDescriptionText() != null && !req.getJobDescriptionText().isBlank()) {
-            SkillIntelligenceProvider.RoleRequirements parsed = skillIntelligenceProvider.parseRole(req.getJobDescriptionText());
+        if ((required == null || required.isEmpty()) && rawJd != null && !rawJd.isBlank()) {
+            SkillIntelligenceProvider.RoleRequirements parsed = skillIntelligenceProvider.parseRole(rawJd);
             required = parsed.required();
             if (preferred == null || preferred.isEmpty()) {
                 preferred = parsed.preferred();
@@ -60,9 +62,9 @@ public class PrivateExplorationService {
         if (required == null) required = List.of();
         if (preferred == null) preferred = List.of();
 
-        role.setRequiredSkillsCsv(String.join(", ", required));
-        role.setPreferredSkillsCsv(String.join(", ", preferred));
-        role.setSourceUrl(req.getSourceUrl());
+        role.setRequiredSkillsCsv(truncate(String.join(", ", required), 1000));
+        role.setPreferredSkillsCsv(truncate(String.join(", ", preferred), 1000));
+        role.setSourceUrl(truncate(req.getSourceUrl(), 500));
         role.setRetrievedAt(LocalDateTime.now());
 
         TargetRole saved = targetRoleRepository.save(role);
@@ -82,7 +84,7 @@ public class PrivateExplorationService {
         TargetRole role = targetRoleRepository.findById(targetRoleId)
                 .orElseThrow(() -> new ResourceNotFoundException("TargetRole", targetRoleId));
         if (!role.getEmployee().getId().equals(employee.getId())) {
-            throw new IllegalArgumentException("You can only analyze your own target roles");
+            throw new AccessDeniedException("You can only analyze your own target roles");
         }
 
         List<SkillClaim> claims = skillClaimRepository.findByEmployeeId(employee.getId()).stream()
@@ -100,6 +102,7 @@ public class PrivateExplorationService {
         List<String> missing = new ArrayList<>();
         List<String> uncertain = new ArrayList<>();
 
+        LocalDateTime now = LocalDateTime.now();
         for (String reqSkill : required) {
             String key = ClaimAndVerificationService.normalizeSkillKey(reqSkill);
             SkillClaim claim = claimsByKey.getOrDefault(key, claimsByKey.get(reqSkill.toLowerCase()));
@@ -107,6 +110,9 @@ public class PrivateExplorationService {
                 missing.add(reqSkill);
             } else if (claim.getVerificationStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
                     || claim.getVerificationStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED) {
+                if (claim.computeFreshnessBand(now) == ClaimEnums.FreshnessBand.DORMANT) {
+                    uncertain.add(reqSkill + " (dormant)");
+                }
                 matched.add(reqSkill);
             } else {
                 // Self-reported or unverified claims are marked as uncertain/self-reported rather than blindly verified
@@ -204,6 +210,11 @@ public class PrivateExplorationService {
                 stale,
                 exp.getLastRunAt()
         );
+    }
+
+    private String truncate(String val, int maxLen) {
+        if (val == null || val.length() <= maxLen) return val;
+        return val.substring(0, maxLen);
     }
 
     private List<String> splitCsv(String csv) {

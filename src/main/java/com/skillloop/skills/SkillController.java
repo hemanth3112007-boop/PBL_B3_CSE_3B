@@ -175,10 +175,15 @@ public class SkillController {
         int wordCount = content.trim().split("\\s+").length;
         String preview = content.trim().length() > 600 ? content.trim().substring(0, 600) + "..." : content.trim();
 
-        // Compare against job description if provided
-        List<String> requiredSkills = (jobDescription != null && !jobDescription.isBlank())
-                ? aiExtractionService.extractSkills(jobDescription)
-                : Collections.emptyList();
+        // Compare against job description if provided (unified provider + taxonomy fallback)
+        List<String> requiredSkills = Collections.emptyList();
+        if (jobDescription != null && !jobDescription.isBlank()) {
+            SkillIntelligenceProvider.RoleRequirements parsedJd = skillIntelligenceProvider.parseRole(jobDescription);
+            List<String> jdSkills = parsedJd != null && parsedJd.required() != null
+                    ? parsedJd.required().stream().filter(s -> s != null && !s.isBlank()).distinct().toList()
+                    : List.of();
+            requiredSkills = jdSkills.isEmpty() ? aiExtractionService.extractSkills(jobDescription) : jdSkills;
+        }
 
         Set<String> resumeSet = extractedSkills.stream().map(String::toLowerCase).collect(Collectors.toSet());
         List<String> matched = requiredSkills.stream()
@@ -266,24 +271,37 @@ public class SkillController {
         return ResponseEntity.ok(ApiResponse.ok(record));
     }
 
+    public record UpdateMyResumeRequest(
+            String candidateName,
+            String candidateEmail,
+            String candidatePhone,
+            String extractedSkillsCsv,
+            String educationSummary,
+            String experienceSummary,
+            String projectsSummary,
+            String certificationsSummary
+    ) {}
+
     @PutMapping("/my-resume")
     @Operation(summary = "Review and update extracted resume details for the logged-in user")
     public ResponseEntity<ApiResponse<ResumeRecord>> updateMyResume(
-            @RequestBody ResumeRecord updates,
+            @RequestBody UpdateMyResumeRequest updates,
             Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
             return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         }
         ResumeRecord record = resumeRecordRepository.findByUserId(user.getId()).orElseGet(ResumeRecord::new);
         record.setUserId(user.getId());
-        if (updates.getCandidateName() != null) record.setCandidateName(updates.getCandidateName());
-        if (updates.getCandidateEmail() != null) record.setCandidateEmail(updates.getCandidateEmail());
-        if (updates.getCandidatePhone() != null) record.setCandidatePhone(updates.getCandidatePhone());
-        if (updates.getExtractedSkillsCsv() != null) record.setExtractedSkillsCsv(updates.getExtractedSkillsCsv());
-        if (updates.getEducationSummary() != null) record.setEducationSummary(updates.getEducationSummary());
-        if (updates.getExperienceSummary() != null) record.setExperienceSummary(updates.getExperienceSummary());
-        if (updates.getProjectsSummary() != null) record.setProjectsSummary(updates.getProjectsSummary());
-        if (updates.getCertificationsSummary() != null) record.setCertificationsSummary(updates.getCertificationsSummary());
+        if (updates != null) {
+            if (updates.candidateName() != null) record.setCandidateName(updates.candidateName());
+            if (updates.candidateEmail() != null) record.setCandidateEmail(updates.candidateEmail());
+            if (updates.candidatePhone() != null) record.setCandidatePhone(updates.candidatePhone());
+            if (updates.extractedSkillsCsv() != null) record.setExtractedSkillsCsv(updates.extractedSkillsCsv());
+            if (updates.educationSummary() != null) record.setEducationSummary(updates.educationSummary());
+            if (updates.experienceSummary() != null) record.setExperienceSummary(updates.experienceSummary());
+            if (updates.projectsSummary() != null) record.setProjectsSummary(updates.projectsSummary());
+            if (updates.certificationsSummary() != null) record.setCertificationsSummary(updates.certificationsSummary());
+        }
 
         boolean hasEmail = record.getCandidateEmail() != null && !record.getCandidateEmail().isBlank();
         boolean hasPhone = record.getCandidatePhone() != null && !record.getCandidatePhone().isBlank();
@@ -297,8 +315,8 @@ public class SkillController {
         record.setUpdatedAt(LocalDateTime.now());
 
         ResumeRecord saved = resumeRecordRepository.save(record);
-        if (updates.getExtractedSkillsCsv() != null) {
-            List<String> editedSkills = Arrays.stream(updates.getExtractedSkillsCsv().split(","))
+        if (updates != null && updates.extractedSkillsCsv() != null) {
+            List<String> editedSkills = Arrays.stream(updates.extractedSkillsCsv().split(","))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
                     .distinct()
@@ -311,6 +329,44 @@ public class SkillController {
             }
         }
         return ResponseEntity.ok(ApiResponse.ok("Resume profile updated", saved));
+    }
+
+    public record DocumentTextResponse(String fileName, String text, int wordCount, List<String> extractedSkills) {}
+
+    @PostMapping(value = "/extract-document-text", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Extract plain text, word count, and skills from an uploaded Job Description (.pdf, .docx, .txt, .md)")
+    public ResponseEntity<ApiResponse<DocumentTextResponse>> extractDocumentText(
+            @RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Please upload a job description file (.pdf, .docx, .txt, .md)."));
+        }
+        String fileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "job-description.txt";
+        String lowerName = fileName.toLowerCase();
+        String content;
+        try {
+            if (lowerName.endsWith(".pdf")) {
+                try (PDDocument document = Loader.loadPDF(file.getBytes())) {
+                    content = new PDFTextStripper().getText(document);
+                }
+            } else if (lowerName.endsWith(".docx")) {
+                content = extractTextFromDocx(file.getBytes());
+            } else {
+                content = new String(file.getBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Could not parse job description file: " + e.getMessage()));
+        }
+        if (content == null || content.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("No readable text found in the uploaded file."));
+        }
+        String trimmed = content.trim();
+        int wordCount = trimmed.split("\\s+").length;
+        SkillIntelligenceProvider.RoleRequirements parsedJd = skillIntelligenceProvider.parseRole(trimmed);
+        List<String> extracted = (parsedJd != null && parsedJd.required() != null && !parsedJd.required().isEmpty())
+                ? parsedJd.required().stream().filter(s -> s != null && !s.isBlank()).distinct().toList()
+                : aiExtractionService.extractSkills(trimmed);
+        return ResponseEntity.ok(ApiResponse.ok("Job description parsed successfully",
+                new DocumentTextResponse(fileName, trimmed, wordCount, extracted)));
     }
 
     public record ParsedJdResponse(String fileName, String text, List<String> extractedSkills, String summary) {}

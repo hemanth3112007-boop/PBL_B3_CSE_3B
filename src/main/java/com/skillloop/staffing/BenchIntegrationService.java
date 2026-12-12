@@ -168,9 +168,13 @@ public class BenchIntegrationService {
             }
 
             Optional<Trainee> empOpt = traineeRepository.findByEmail(email);
-            if (empOpt.isEmpty() && allowedOrgIds != null) {
-                empOpt = allowedOrgIds.stream()
-                        .flatMap(orgId -> traineeRepository.findByOrganizationIdAndActiveTrue(orgId).stream())
+            if (empOpt.isEmpty()) {
+                List<Trainee> pool = allowedOrgIds != null
+                        ? allowedOrgIds.stream()
+                                .flatMap(orgId -> traineeRepository.findByOrganizationIdAndActiveTrue(orgId).stream())
+                                .toList()
+                        : traineeRepository.findByActiveTrue();
+                empOpt = pool.stream()
                         .filter(t -> t.getEmail() != null && t.getEmail().equalsIgnoreCase(email))
                         .findFirst();
             }
@@ -302,7 +306,6 @@ public class BenchIntegrationService {
         return new BenchIntegrationDtos.CapacitySyncResultView(source, incoming.size(), synced, rejected, now, outcomes);
     }
 
-    @Transactional
     public BenchIntegrationDtos.AlertDispatchResultView dispatchAlerts(User caller, BenchIntegrationDtos.AlertDispatchRequest req) {
         String channel = (req.getChannel() != null && !req.getChannel().isBlank())
                 ? req.getChannel().trim().toUpperCase() : "SLACK";
@@ -408,8 +411,7 @@ public class BenchIntegrationService {
         }
         try {
             for (InetAddress addr : InetAddress.getAllByName(host)) {
-                if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
-                        || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+                if (isBlockedAddress(addr)) {
                     throw new IllegalArgumentException("Private or loopback webhook address blocked by SSRF protection");
                 }
             }
@@ -418,6 +420,29 @@ public class BenchIntegrationService {
         } catch (Exception ex) {
             throw new IllegalArgumentException("Unable to verify webhook host safety");
         }
+    }
+
+    private boolean isBlockedAddress(InetAddress addr) {
+        if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = addr.getAddress();
+        if (raw.length == 4) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            // Block 0.0.0.0/8 and CGNAT 100.64.0.0/10
+            if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127)) {
+                return true;
+            }
+        } else if (raw.length == 16) {
+            int b0 = raw[0] & 0xFF;
+            // Block IPv6 Unique Local Addresses (fc00::/7)
+            if ((b0 & 0xFE) == 0xFC) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String formatAlertPayload(String channel, List<BenchIntegrationDtos.AlertItemView> alerts, LocalDateTime now) {

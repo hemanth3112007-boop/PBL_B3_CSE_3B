@@ -60,4 +60,30 @@ class PostgreSqlDdlCompatibilityTest {
         assertTrue(sql.contains("ALTER TABLE trainees ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;"));
         assertTrue(sql.contains("uk_enrollment_trainee_batch"));
     }
+
+    @Test
+    @DisplayName("Verify all V1-V10 Flyway migrations exist and avoid non-PostgreSQL DDL syntax")
+    void testAllMigrationsV1ThroughV10PostgreSqlCompatibility() throws Exception {
+        String[] migrations = {
+                "db/migration/V1__init_schema.sql",
+                "db/migration/V2__add_trainee_active_and_certification_revocation.sql",
+                "db/migration/V3__security_and_constraint_hardening.sql",
+                "db/migration/V4__learning_progress.sql",
+                "db/migration/V5__learning_progress_status.sql",
+                "db/migration/V6__add_enterprise_and_staffing_schema.sql",
+                "db/migration/V7__constraints_and_indexes.sql",
+                "db/migration/V8__bench_capacity_and_soft_locks.sql",
+                "db/migration/V9__capability_half_life_and_rolloff_capture.sql",
+                "db/migration/V10__private_defense_of_work_gate.sql"
+        };
+        for (String path : migrations) {
+            ClassPathResource res = new ClassPathResource(path);
+            assertTrue(res.exists(), "Migration must exist: " + path);
+            String sql = new BufferedReader(new InputStreamReader(res.getInputStream(), StandardCharsets.UTF_8))
+                    .lines().collect(Collectors.joining("\n"));
+            assertFalse(sql.contains("AUTO_INCREMENT"), "Non-PostgreSQL AUTO_INCREMENT in " + path);
+            assertFalse(sql.contains("DATETIME"), "Non-PostgreSQL DATETIME in " + path);
+            assertFalse(sql.contains("NVARCHAR"), "Non-PostgreSQL NVARCHAR in " + path);
+        }
+    }
 }

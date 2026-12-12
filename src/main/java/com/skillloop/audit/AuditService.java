@@ -5,6 +5,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
@@ -18,6 +20,7 @@ public class AuditService {
         this.auditEventRepository = auditEventRepository;
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(Long subjectEmployeeId, String resourceType, Long resourceId, String action, String details) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         Long actorId = null;

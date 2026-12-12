@@ -98,7 +98,8 @@ public class EmploymentOutcomeController {
             return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         }
         Trainee trainee = traineeRepository.findByUserId(user.getId())
-                .or(() -> traineeRepository.findByEmail(user.getEmail()))
+                .or(() -> traineeRepository.findByEmail(user.getEmail())
+                        .filter(t -> t.getUser() == null || t.getUser().getId().equals(user.getId())))
                 .orElse(null);
         if (trainee == null) {
             return ResponseEntity.ok(ApiResponse.ok(List.of()));

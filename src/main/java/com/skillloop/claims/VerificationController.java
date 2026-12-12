@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -23,37 +24,45 @@ public class VerificationController {
         this.claimService = claimService;
     }
 
+    private User requireUser(Authentication auth) {
+        if (auth == null || !(auth.getPrincipal() instanceof User u)) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        return u;
+    }
+
     @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN', 'INSTITUTE_STAFF')")
     @Operation(summary = "List verification requests submitted by the authenticated employee")
     public ResponseEntity<ApiResponse<List<ClaimDtos.VerificationRequestView>>> getMyVerifications(Authentication auth) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok(claimService.getMyVerifications(user)));
+        return ResponseEntity.ok(ApiResponse.ok(claimService.getMyVerifications(requireUser(auth))));
     }
 
     @PostMapping("/me")
+    @PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN', 'INSTITUTE_STAFF')")
     @Operation(summary = "Submit a new verification request for a claim, certificate, employment, or project result")
     public ResponseEntity<ApiResponse<ClaimDtos.VerificationRequestView>> createVerification(
             Authentication auth,
             @Valid @RequestBody ClaimDtos.CreateVerificationRequest request) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Verification request submitted", claimService.createVerificationRequest(user, request)));
+        return ResponseEntity.ok(ApiResponse.ok("Verification request submitted", claimService.createVerificationRequest(requireUser(auth), request)));
     }
 
     @PostMapping("/me/{requestId}/appeal")
+    @PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN', 'INSTITUTE_STAFF')")
     @Operation(summary = "Appeal a rejected, disputed, or expired verification request")
     public ResponseEntity<ApiResponse<ClaimDtos.VerificationRequestView>> appealVerification(
             Authentication auth,
             @PathVariable Long requestId,
             @Valid @RequestBody ClaimDtos.AppealRequest request) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Appeal recorded", claimService.appealVerification(user, requestId, request)));
+        return ResponseEntity.ok(ApiResponse.ok("Appeal recorded", claimService.appealVerification(requireUser(auth), requestId, request)));
     }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF', 'EMPLOYER', 'MANAGER')")
-    @Operation(summary = "List all verification requests for review")
-    public ResponseEntity<ApiResponse<List<ClaimDtos.VerificationRequestView>>> getAllVerifications() {
-        return ResponseEntity.ok(ApiResponse.ok(claimService.getAllVerifications()));
+    @Operation(summary = "List verification requests for review (tenant-scoped for employers/managers)")
+    public ResponseEntity<ApiResponse<List<ClaimDtos.VerificationRequestView>>> getAllVerifications(Authentication auth) {
+        User caller = (auth != null && auth.getPrincipal() instanceof User u) ? u : null;
+        return ResponseEntity.ok(ApiResponse.ok(claimService.getAllVerifications(caller)));
     }
 
     @PutMapping("/{requestId}/review")

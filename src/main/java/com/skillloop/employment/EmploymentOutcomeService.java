@@ -31,6 +31,11 @@ public class EmploymentOutcomeService {
     }
 
     public List<EmploymentOutcome> getAllOutcomes(EmploymentEnums.EmploymentStatus status, Long courseId) {
+        if (status != null && courseId != null) {
+            return outcomeRepository.findByCourseId(courseId).stream()
+                    .filter(o -> o.getStatus() == status)
+                    .toList();
+        }
         if (status != null) {
             return outcomeRepository.findByStatus(status);
         }
@@ -72,6 +77,10 @@ public class EmploymentOutcomeService {
         if (req.getStatus() == EmploymentEnums.EmploymentStatus.UNEMPLOYED) {
             outcome.setRetentionStatus(EmploymentEnums.RetentionStatus.NOT_APPLICABLE);
             outcome.setJobRelevance(EmploymentEnums.JobRelevance.NOT_RELEVANT);
+        } else if (req.getStatus() == EmploymentEnums.EmploymentStatus.OUTCOME_UNKNOWN
+                || req.getStatus() == EmploymentEnums.EmploymentStatus.FURTHER_EDUCATION) {
+            outcome.setRetentionStatus(EmploymentEnums.RetentionStatus.NOT_APPLICABLE);
+            outcome.setJobRelevance(req.getJobRelevance() != null ? req.getJobRelevance() : EmploymentEnums.JobRelevance.UNKNOWN);
         } else {
             outcome.setRetentionStatus(req.getRetentionStatus() != null ? req.getRetentionStatus() : EmploymentEnums.RetentionStatus.STILL_EMPLOYED);
             outcome.setJobRelevance(req.getJobRelevance() != null ? req.getJobRelevance() : EmploymentEnums.JobRelevance.HIGHLY_RELEVANT);

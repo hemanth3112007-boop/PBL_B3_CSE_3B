@@ -79,9 +79,15 @@ public class CourseController {
     @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF')")
     public ResponseEntity<ApiResponse<Batch>> createBatchForCourse(
             @PathVariable Long id,
-            @Valid @RequestBody TrainingDtos.CreateBatchRequest request) {
-        request.setCourseId(id);
-        Batch created = batchService.createBatch(request);
+            @Valid @RequestBody TrainingDtos.CreateCourseBatchRequest request) {
+        TrainingDtos.CreateBatchRequest full = new TrainingDtos.CreateBatchRequest();
+        full.setCourseId(id);
+        full.setBatchCode(request.getBatchCode());
+        full.setStartDate(request.getStartDate());
+        full.setEndDate(request.getEndDate());
+        full.setTrainerName(request.getTrainerName());
+        full.setMaxCapacity(request.getMaxCapacity());
+        Batch created = batchService.createBatch(full);
         return ResponseEntity.ok(ApiResponse.ok("Batch created successfully", created));
     }
 }

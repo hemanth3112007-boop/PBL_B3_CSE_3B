@@ -1,6 +1,7 @@
 package com.skillloop.employment;
 
 import com.skillloop.common.ResourceNotFoundException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,19 +39,37 @@ public class EmploymentVerificationService {
 
     @Transactional
     public EmploymentVerification submitEvidence(Long outcomeId, EmploymentDtos.SubmitEvidenceRequest req) {
+        return submitEvidence(outcomeId, req, null);
+    }
+
+    @Transactional
+    public EmploymentVerification submitEvidence(Long outcomeId, EmploymentDtos.SubmitEvidenceRequest req, Authentication authentication) {
         EmploymentOutcome outcome = outcomeRepository.findById(outcomeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employment outcome not found with id: " + outcomeId));
 
+        boolean isStaffOrAdmin = authentication == null || authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equalsIgnoreCase("ROLE_ADMIN")
+                        || a.getAuthority().equalsIgnoreCase("ROLE_INSTITUTE_STAFF")
+                        || a.getAuthority().equalsIgnoreCase("ADMIN")
+                        || a.getAuthority().equalsIgnoreCase("INSTITUTE_STAFF"));
+
         EmploymentVerification verification = new EmploymentVerification();
         verification.setOutcome(outcome);
-        verification.setSource(req.getSource());
+        verification.setSource(isStaffOrAdmin ? req.getSource() : EmploymentEnums.VerificationSource.SELF_REPORTED);
         verification.setEvidenceType(req.getEvidenceType());
         verification.setEvidenceDocumentUrl(req.getEvidenceDocumentUrl());
         verification.setEmployerContactPerson(req.getEmployerContactPerson());
         verification.setEmployerContactPhone(req.getEmployerContactPhone());
         verification.setEmployerContactEmail(req.getEmployerContactEmail());
         verification.setVerificationNotes(req.getVerificationNotes());
-        verification.setVerifiedByStaff(req.getSubmittedByStaff());
+        if (isStaffOrAdmin) {
+            String staff = (req.getSubmittedByStaff() != null && !req.getSubmittedByStaff().isBlank())
+                    ? req.getSubmittedByStaff()
+                    : (authentication != null ? authentication.getName() : null);
+            verification.setVerifiedByStaff(staff);
+        } else {
+            verification.setVerifiedByStaff(null);
+        }
 
         // Calculate quality metric & verification status
         verification.updateQualityMetrics();

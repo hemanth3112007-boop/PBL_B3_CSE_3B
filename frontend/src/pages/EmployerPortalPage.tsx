@@ -32,11 +32,15 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
 
   const [projName, setProjName] = useState('');
   const [projDesc, setProjDesc] = useState('');
+  const [projTeamSize, setProjTeamSize] = useState(3);
   const [roleProjectId, setRoleProjectId] = useState<number | null>(null);
   const [roleTitle, setRoleTitle] = useState('');
   const [roleSkills, setRoleSkills] = useState('Java, SQL, Docker');
+  const [roleMinAvail, setRoleMinAvail] = useState(50);
 
-  const [decisionRationale, setDecisionRationale] = useState('Verified required skills and availability match project timeline.');
+  const DEFAULT_RATIONALE = 'Verified required skills and availability match project timeline.';
+  const [rationaleByEmployee, setRationaleByEmployee] = useState<Record<number, string>>({});
+  const [decisionByEmployee, setDecisionByEmployee] = useState<Record<number, 'ASSIGNED' | 'PROPOSED' | 'REJECTED' | 'COMPLETED'>>({});
 
   const loadAll = async () => {
     setError(null);
@@ -64,9 +68,14 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
     e.preventDefault();
     if (!projName.trim()) return;
     try {
-      await StaffingService.createProject({ name: projName.trim(), description: projDesc.trim(), teamSizeNeeded: 3 });
+      await StaffingService.createProject({
+        name: projName.trim(),
+        description: projDesc.trim(),
+        teamSizeNeeded: Math.max(1, Number(projTeamSize) || 1),
+      });
       setProjName('');
       setProjDesc('');
+      setProjTeamSize(3);
       onShowToast?.('Project created');
       loadAll();
     } catch (err: any) {
@@ -79,7 +88,11 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
     if (!roleProjectId || !roleTitle.trim()) return;
     try {
       const skills = roleSkills.split(',').map((s) => s.trim()).filter(Boolean);
-      await StaffingService.addProjectRole(roleProjectId, { title: roleTitle.trim(), requiredSkills: skills });
+      await StaffingService.addProjectRole(roleProjectId, {
+        title: roleTitle.trim(),
+        requiredSkills: skills,
+        minAvailabilityPercent: Math.max(0, Math.min(100, Number(roleMinAvail) || 50)),
+      });
       setRoleProjectId(null);
       setRoleTitle('');
       onShowToast?.('Project role added');
@@ -108,7 +121,10 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
         rationale: `Bridge missing requirement (${skillName}) before project assignment`,
       });
       onShowToast?.(`Assigned training for ${skillName}`);
-      loadAll();
+      await loadAll();
+      if (comparison?.projectRoleId) {
+        StaffingService.compareCandidates(comparison.projectRoleId).then(setComparison).catch(() => {});
+      }
     } catch (err: any) {
       onShowToast?.(err?.message || 'Failed to assign training');
     }
@@ -121,21 +137,30 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
         notes: approved ? 'Evidence verified by manager' : 'Please provide clearer completion proof',
       });
       onShowToast?.(approved ? 'Training approved — candidate eligibility updated' : 'Revision requested');
-      loadAll();
+      await loadAll();
+      if (comparison?.projectRoleId) {
+        StaffingService.compareCandidates(comparison.projectRoleId).then(setComparison).catch(() => {});
+      }
     } catch (err: any) {
       onShowToast?.(err?.message || 'Review failed');
     }
   };
 
   const handleConfirmAssignment = async (projectRoleId: number, employeeId: number) => {
+    const rationale = (rationaleByEmployee[employeeId] ?? DEFAULT_RATIONALE).trim();
+    if (!rationale) {
+      onShowToast?.('Please provide a rationale for this staffing decision');
+      return;
+    }
+    const decision = decisionByEmployee[employeeId] ?? 'ASSIGNED';
     try {
       await StaffingService.decideAssignment({
         projectRoleId,
         employeeId,
-        decision: 'ASSIGNED',
-        rationale: decisionRationale,
+        decision,
+        rationale,
       });
-      onShowToast?.('Assignment confirmed and logged to audit trail');
+      onShowToast?.(`Decision (${decision}) logged to audit trail`);
       loadAll();
     } catch (err: any) {
       onShowToast?.(err?.message || 'Assignment failed');
@@ -164,7 +189,7 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
           <Briefcase className="h-4 w-4 text-sky-400" />
           Create New Project
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <input
             value={projName}
             onChange={(e) => setProjName(e.target.value)}
@@ -176,6 +201,15 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
             value={projDesc}
             onChange={(e) => setProjDesc(e.target.value)}
             placeholder="Short description..."
+            className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"
+          />
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={projTeamSize}
+            onChange={(e) => setProjTeamSize(Number(e.target.value))}
+            placeholder="Team size"
             className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"
           />
           <button type="submit" className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400">
@@ -203,7 +237,7 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
             </div>
 
             {roleProjectId === p.id && (
-              <form onSubmit={handleAddRole} className="grid grid-cols-1 gap-2 rounded-lg border border-sky-500/30 bg-slate-900 p-3 md:grid-cols-3">
+              <form onSubmit={handleAddRole} className="grid grid-cols-1 gap-2 rounded-lg border border-sky-500/30 bg-slate-900 p-3 md:grid-cols-4">
                 <input
                   value={roleTitle}
                   onChange={(e) => setRoleTitle(e.target.value)}
@@ -215,6 +249,15 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                   value={roleSkills}
                   onChange={(e) => setRoleSkills(e.target.value)}
                   placeholder="Required skills (comma-separated)"
+                  className="rounded border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={roleMinAvail}
+                  onChange={(e) => setRoleMinAvail(Number(e.target.value))}
+                  placeholder="Min availability %"
                   className="rounded border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
                 />
                 <div className="flex gap-2">
@@ -297,17 +340,31 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                     ))}
                   </div>
                 </div>
-                <div className="pt-2 flex items-center gap-2">
+                <div className="pt-2 flex flex-wrap items-center gap-2">
+                  <select
+                    value={decisionByEmployee[c.employeeId] ?? 'ASSIGNED'}
+                    onChange={(e) =>
+                      setDecisionByEmployee((prev) => ({ ...prev, [c.employeeId]: e.target.value as any }))
+                    }
+                    className="rounded border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white"
+                  >
+                    <option value="ASSIGNED">ASSIGNED</option>
+                    <option value="PROPOSED">PROPOSED</option>
+                    <option value="REJECTED">REJECTED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                  </select>
                   <input
-                    value={decisionRationale}
-                    onChange={(e) => setDecisionRationale(e.target.value)}
-                    className="flex-1 rounded border border-white/10 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                    value={rationaleByEmployee[c.employeeId] ?? DEFAULT_RATIONALE}
+                    onChange={(e) =>
+                      setRationaleByEmployee((prev) => ({ ...prev, [c.employeeId]: e.target.value }))
+                    }
+                    className="flex-1 min-w-[200px] rounded border border-white/10 bg-slate-900 px-2.5 py-1 text-xs text-white"
                   />
                   <button
                     onClick={() => handleConfirmAssignment(comparison.projectRoleId, c.employeeId)}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950"
                   >
-                    <ClipboardCheck className="h-3.5 w-3.5" /> Confirm Assignment
+                    <ClipboardCheck className="h-3.5 w-3.5" /> Record Decision
                   </button>
                 </div>
               </div>

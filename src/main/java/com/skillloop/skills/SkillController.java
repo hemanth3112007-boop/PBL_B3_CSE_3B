@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -113,6 +114,7 @@ public class SkillController {
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "resumeText", required = false) String resumeText,
             @RequestParam(value = "jobDescription", required = false) String jobDescription,
+            @RequestParam(value = "persist", defaultValue = "true") boolean persist,
             Authentication authentication) {
 
         String fileName = "pasted-resume.txt";
@@ -216,8 +218,8 @@ public class SkillController {
                 summary
         );
 
-        // Persist extracted resume record for the authenticated user
-        if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User user) {
+        // Persist extracted resume record for the authenticated user unless dry-run (persist=false)
+        if (persist && authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User user) {
             ResumeRecord record = resumeRecordRepository.findByUserId(user.getId()).orElseGet(ResumeRecord::new);
             record.setUserId(user.getId());
             record.setFileName(fileName);
@@ -282,8 +284,33 @@ public class SkillController {
         if (updates.getExperienceSummary() != null) record.setExperienceSummary(updates.getExperienceSummary());
         if (updates.getProjectsSummary() != null) record.setProjectsSummary(updates.getProjectsSummary());
         if (updates.getCertificationsSummary() != null) record.setCertificationsSummary(updates.getCertificationsSummary());
+
+        boolean hasEmail = record.getCandidateEmail() != null && !record.getCandidateEmail().isBlank();
+        boolean hasPhone = record.getCandidatePhone() != null && !record.getCandidatePhone().isBlank();
+        boolean hasEdu = record.getEducationSummary() != null && !record.getEducationSummary().isBlank();
+        boolean hasExp = record.getExperienceSummary() != null && !record.getExperienceSummary().isBlank();
+        boolean hasProj = record.getProjectsSummary() != null && !record.getProjectsSummary().isBlank();
+        boolean hasSkills = record.getExtractedSkillsCsv() != null && !record.getExtractedSkillsCsv().isBlank();
+        int passed = (hasEmail ? 1 : 0) + (hasPhone ? 1 : 0) + (hasEdu ? 1 : 0)
+                + (hasExp ? 1 : 0) + (hasProj ? 1 : 0) + (hasSkills ? 1 : 0);
+        record.setQualityScore((int) Math.round((passed * 100.0) / 6.0));
         record.setUpdatedAt(LocalDateTime.now());
-        return ResponseEntity.ok(ApiResponse.ok("Resume profile updated", resumeRecordRepository.save(record)));
+
+        ResumeRecord saved = resumeRecordRepository.save(record);
+        if (updates.getExtractedSkillsCsv() != null) {
+            List<String> editedSkills = Arrays.stream(updates.getExtractedSkillsCsv().split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .toList();
+            try {
+                Trainee employee = claimService.resolveEmployeeForUser(user);
+                claimService.syncResumeExtractedClaims(employee, editedSkills, "user-edited-resume", "1.0");
+            } catch (Exception ignored) {
+                // Users without a Trainee profile skip claim sync
+            }
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Resume profile updated", saved));
     }
 
     public record CompanyRoleRequest(String company, String role) {}
@@ -309,14 +336,31 @@ public class SkillController {
         return content.substring(idx, end).replaceAll("\\s+", " ").trim();
     }
 
+    private static final int MAX_DOCX_ENTRIES = 256;
+    private static final int MAX_DOCX_XML_BYTES = 5 * 1024 * 1024; // 5 MB uncompressed ceiling
+
     private String extractTextFromDocx(byte[] bytes) throws Exception {
         StringBuilder sb = new StringBuilder();
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;
+            int entriesSeen = 0;
             while ((entry = zis.getNextEntry()) != null) {
+                if (++entriesSeen > MAX_DOCX_ENTRIES) {
+                    throw new IllegalArgumentException("DOCX archive exceeds maximum allowed entry count");
+                }
                 if ("word/document.xml".equals(entry.getName())) {
-                    String xml = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
-                    // Preserve paragraph breaks and strip XML tags
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int totalRead = 0;
+                    int len;
+                    while ((len = zis.read(buffer)) != -1) {
+                        totalRead += len;
+                        if (totalRead > MAX_DOCX_XML_BYTES) {
+                            throw new IllegalArgumentException("DOCX document.xml exceeds maximum uncompressed size limit (5 MB)");
+                        }
+                        out.write(buffer, 0, len);
+                    }
+                    String xml = out.toString(StandardCharsets.UTF_8);
                     String text = xml.replaceAll("</w:p>", "\n")
                             .replaceAll("<[^>]+>", " ")
                             .replaceAll("&amp;", "&")

@@ -28,6 +28,11 @@ public class CourseRecommendationService {
     }
 
     public List<CourseRecommendation> getRecommendations(Long courseId, CourseRecommendation.RecommendationStatus status) {
+        if (courseId != null && status != null) {
+            return recommendationRepository.findByCourseId(courseId).stream()
+                    .filter(r -> r.getStatus() == status)
+                    .toList();
+        }
         if (courseId != null) {
             return recommendationRepository.findByCourseId(courseId);
         }
@@ -70,6 +75,10 @@ public class CourseRecommendationService {
     @Transactional
     public CourseRecommendation updateStatus(Long id, RecommendationDtos.UpdateStatusRequest req) {
         CourseRecommendation recommendation = getById(id);
+        if (recommendation.getStatus() == CourseRecommendation.RecommendationStatus.REJECTED
+                && req.getStatus() == CourseRecommendation.RecommendationStatus.IMPLEMENTED) {
+            throw new IllegalStateException("Cannot mark a REJECTED recommendation as IMPLEMENTED");
+        }
         recommendation.setStatus(req.getStatus());
         if (req.getReviewedBy() != null) {
             recommendation.setReviewedBy(req.getReviewedBy());

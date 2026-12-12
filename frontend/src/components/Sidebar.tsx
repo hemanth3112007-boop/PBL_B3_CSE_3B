@@ -207,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="font-bold text-base text-[#F8FAFC] tracking-tight block">SkillLoop AI</span>
+            <span className={`font-bold text-base tracking-tight block ${theme === 'light' ? 'text-slate-900' : 'text-[#F8FAFC]'}`}>SkillLoop AI</span>
             {isDemoData && (
               <span className="rounded bg-amber-500/20 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-mono text-amber-300">
                 DEMO DATA
@@ -321,7 +321,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
 
-        <button onClick={() => onNavigate('gap-engine')} className="w-full rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-left text-xs font-mono text-sky-300 hover:bg-sky-500/20">Compare skills with a role →</button>
+        {portalMode === 'trainee' && (
+          <button onClick={() => onNavigate('gap-engine')} className="w-full rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-left text-xs font-mono text-sky-300 hover:bg-sky-500/20">Compare skills with a role →</button>
+        )}
       </div>
     </aside>
   );

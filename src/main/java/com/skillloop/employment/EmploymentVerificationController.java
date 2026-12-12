@@ -71,7 +71,7 @@ public class EmploymentVerificationController {
         if (authentication != null && outcome.getTrainee() != null) {
             ownershipService.verifyTraineeOwnership(authentication, outcome.getTrainee().getId());
         }
-        EmploymentVerification saved = verificationService.submitEvidence(outcomeId, request);
+        EmploymentVerification saved = verificationService.submitEvidence(outcomeId, request, authentication);
         return ResponseEntity.ok(ApiResponse.ok("Verification evidence submitted", saved));
     }
 

@@ -124,7 +124,7 @@ class PersonalApiIntegrationTest {
         // 4. Submit claim for verification with CLAIMANT_SUPPLIED provenance
         String vrRes = mvc.perform(post("/api/claim-verifications/me").header("Authorization", empToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"subjectType\":\"SKILL_CLAIM\",\"subjectId\":" + rustClaimId + ",\"issuerName\":\"DSATM Skills Academy\",\"contactProvenance\":\"CLAIMANT_SUPPLIED\"}"))
+                        .content("{\"subjectType\":\"SKILL_CLAIM\",\"subjectId\":" + rustClaimId + ",\"issuerName\":\"TCS Enterprise\",\"contactProvenance\":\"CLAIMANT_SUPPLIED\",\"consentGiven\":true}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         long vrId = mapper.readTree(vrRes).path("data").path("id").asLong();
 

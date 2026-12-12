@@ -12,8 +12,10 @@ import {
   Trash2,
   ClipboardPaste,
 } from 'lucide-react';
-import { SkillsService } from '../services/modules';
+import { PrivateExplorationService, SkillsService } from '../services/modules';
 import {
+  ActiveRoleGapContext,
+  MatchLevel,
   JobRequirement,
   ResumeCheckResponse,
   SavedResumeRecord,
@@ -24,7 +26,8 @@ import { SAMPLE_JOB_DESCRIPTIONS } from '../data/mockProfiles';
 
 interface ResumeCheckerPageProps {
   savedResume?: SavedResumeRecord | null;
-  onResumeUpdated?: () => void;
+  onResumeUpdated?: (preserveGap?: boolean) => void;
+  onGapAnalyzed?: (context: ActiveRoleGapContext) => void;
 }
 
 const SAMPLE_RESUME_TEXT = `AARAV SHARMA
@@ -55,8 +58,10 @@ Software Engineering Intern — CloudWorks India (3 Months)
 export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   savedResume,
   onResumeUpdated,
+  onGapAnalyzed,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const userChoseTargetRef = useRef(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [resumeText, setResumeText] = useState<string>('');
   const [jobs, setJobs] = useState<JobRequirement[]>([]);
@@ -103,8 +108,10 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setJobs(list);
-          setSelectedJobId(String(list[0].id));
-          setJobDescription(list[0].rawJobDescription || '');
+          if (!userChoseTargetRef.current) {
+            setSelectedJobId(String(list[0].id));
+            setJobDescription(list[0].rawJobDescription || '');
+          }
         }
       })
       .catch(() => {
@@ -127,11 +134,18 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   };
 
   const handleJobSelect = (value: string) => {
+    userChoseTargetRef.current = true;
     setSelectedJobId(value);
+    if (value === 'company-intel' && companyIntel) {
+      setJobDescription(companyIntel.jobDescriptionText || companyIntel.requiredSkills.join(', '));
+      return;
+    }
     if (value === 'custom') return;
     const found = jobs.find((j) => String(j.id) === value);
     if (found) {
+      setCompanyIntel(null);
       setJobDescription(found.rawJobDescription || '');
+      setResult(null);
     }
   };
 
@@ -142,19 +156,71 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   };
 
   const handleRunCheck = async () => {
-    if (!selectedFile && !resumeText.trim()) {
-      setErrorMsg('Please upload a resume file (.pdf, .txt, .md) or paste your resume text first.');
+    const effectiveResumeText = resumeText.trim()
+      ? resumeText
+      : !selectedFile && savedResume?.extractedSkillsCsv
+      ? `${savedResume.candidateName || ''}\n${savedResume.candidateEmail || ''}\n${savedResume.candidatePhone || ''}\nSkills: ${savedResume.extractedSkillsCsv}\nEducation: ${savedResume.educationSummary || ''}\nExperience: ${savedResume.experienceSummary || ''}\nProjects: ${savedResume.projectsSummary || ''}`
+      : '';
+
+    if (!selectedFile && !effectiveResumeText.trim()) {
+      setErrorMsg('Please upload a resume file (.pdf, .docx, .txt, .md) or paste your resume text first.');
       return;
     }
 
     setErrorMsg(null);
     setIsChecking(true);
     try {
-      const res = await SkillsService.extractResume(selectedFile, resumeText, jobDescription);
+      const res = await SkillsService.extractResume(selectedFile, effectiveResumeText, jobDescription);
       setResult(res);
       setEditableSkills(res.extractedSkills.join(', '));
+
+      const selectedJob = jobs.find((j) => String(j.id) === selectedJobId);
+      const targetCompany =
+        selectedJobId === 'company-intel' && companyIntel
+          ? companyIntel.company
+          : selectedJob?.company || companyInput.trim() || 'Custom Employer';
+      const targetRole =
+        selectedJobId === 'company-intel' && companyIntel
+          ? companyIntel.role
+          : selectedJob?.jobTitle || roleInput.trim() || 'Target Role';
+      const requiredSkills =
+        selectedJobId === 'company-intel' && companyIntel?.requiredSkills?.length
+          ? companyIntel.requiredSkills
+          : [...res.matchedSkills, ...res.missingSkills];
+
+      if (requiredSkills.length > 0) {
+        try {
+          const savedTarget = await PrivateExplorationService.createTargetRole({
+            companyName: targetCompany,
+            roleTitle: targetRole,
+            jobDescriptionText: jobDescription,
+            requiredSkills,
+            sourceUrl: companyIntel?.sourceUrl,
+          });
+          await PrivateExplorationService.analyzeRole(savedTarget.id);
+        } catch {
+          // Non-trainee sessions skip private exploration persistence
+        }
+
+        onGapAnalyzed?.({
+          company: targetCompany,
+          roleTitle: targetRole,
+          sourceType: companyIntel?.sourceType || 'RESUME_JD_SCAN',
+          sourceUrl: companyIntel?.sourceUrl,
+          requiredSkills,
+          result: {
+            matchPercentage: res.matchPercentage,
+            matchedSkills: res.matchedSkills,
+            missingSkills: res.missingSkills,
+            matchLevel: (['HIGH_MATCH', 'MODERATE_MATCH', 'CRITICAL_GAP'].includes(res.matchLevel) ? res.matchLevel : res.matchPercentage >= 80 ? 'HIGH_MATCH' : res.matchPercentage >= 50 ? 'MODERATE_MATCH' : 'CRITICAL_GAP') as MatchLevel,
+            aiExplanation: res.aiSummary,
+            analyzedAt: new Date().toISOString(),
+          },
+        });
+      }
+
       if (onResumeUpdated) {
-        onResumeUpdated();
+        onResumeUpdated(requiredSkills.length > 0);
       }
     } catch (err: unknown) {
       if (err instanceof ApiRequestError) {
@@ -176,9 +242,14 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
     setIsFetchingRole(true);
     try {
       const intel = await SkillsService.fetchCompanyRoleIntel(companyInput.trim(), roleInput.trim());
+      userChoseTargetRef.current = true;
       setCompanyIntel(intel);
-      setSelectedJobId('custom');
-      setJobDescription(intel.jobDescriptionText || intel.requiredSkills.join(', '));
+      setSelectedJobId('company-intel');
+      const jdText = intel.jobDescriptionText?.trim()
+        ? intel.jobDescriptionText
+        : `${intel.role} at ${intel.company}. Required skills: ${intel.requiredSkills.join(', ')}`;
+      setJobDescription(jdText);
+      setResult(null);
     } catch (err: unknown) {
       setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to fetch live company & role requirements.');
     } finally {
@@ -203,8 +274,8 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       setSavedNotice('Extracted resume details saved to your profile!');
       if (onResumeUpdated) onResumeUpdated();
       setTimeout(() => setSavedNotice(null), 3000);
-    } catch {
-      setErrorMsg('Sign in to save resume corrections to your database profile.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to save resume corrections.');
     } finally {
       setIsSavingCorrections(false);
     }
@@ -292,7 +363,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.txt,.md,.csv"
+              accept=".pdf,.docx,.txt,.md"
               className="hidden"
               onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
             />
@@ -409,6 +480,11 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                 onChange={(e) => handleJobSelect(e.target.value)}
                 className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500/50"
               >
+                {companyIntel && (
+                  <option value="company-intel">
+                    Live Lookup: {companyIntel.role} — {companyIntel.company}
+                  </option>
+                )}
                 {jobs.map((job) => (
                   <option key={job.id} value={String(job.id)}>
                     {job.jobTitle} — {job.company} ({job.location || 'India'})
@@ -426,6 +502,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                 rows={9}
                 value={jobDescription}
                 onChange={(e) => {
+                  userChoseTargetRef.current = true;
                   setSelectedJobId('custom');
                   setJobDescription(e.target.value);
                 }}

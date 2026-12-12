@@ -81,6 +81,9 @@ public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvide
             }
             if (!facts.isEmpty()) {
                 ExtractionResult res = new ExtractionResult(facts, MODEL_NAME, PROMPT_VERSION, LocalDateTime.now());
+                if (extractionCache.size() >= 500) {
+                    extractionCache.clear();
+                }
                 extractionCache.put(hash, res);
                 return res;
             }
@@ -146,7 +149,7 @@ public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvide
     }
 
     private String callGeminiJson(String prompt) throws Exception {
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL_NAME + ":generateContent?key=" + apiKey;
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL_NAME + ":generateContent";
         Map<String, Object> body = Map.of(
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                 "generationConfig", Map.of("responseMimeType", "application/json", "temperature", 0.1)
@@ -155,6 +158,7 @@ public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvide
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -162,7 +166,15 @@ public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvide
             throw new IllegalStateException("Gemini API status " + response.statusCode());
         }
         JsonNode root = objectMapper.readTree(response.body());
-        return root.path("candidates").get(0).path("content").path("parts").get(0).path("text").asText();
+        JsonNode candidates = root.path("candidates");
+        if (!candidates.isArray() || candidates.isEmpty()) {
+            throw new IllegalStateException("Gemini API returned no candidates");
+        }
+        JsonNode parts = candidates.get(0).path("content").path("parts");
+        if (!parts.isArray() || parts.isEmpty()) {
+            throw new IllegalStateException("Gemini API returned empty content parts");
+        }
+        return parts.get(0).path("text").asText();
     }
 
     private String sha256(String input) {

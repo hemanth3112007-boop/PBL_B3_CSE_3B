@@ -2,6 +2,8 @@ package com.skillloop.training;
 
 import com.skillloop.common.ResourceNotFoundException;
 import com.skillloop.config.OwnershipService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,8 @@ import java.util.List;
 
 @Service
 public class AssessmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssessmentService.class);
 
     private final AssessmentRepository assessmentRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -99,12 +103,15 @@ public class AssessmentService {
             );
         }
 
+        Double previousScore = assessment.getScore();
         assessment.setScore(req.getScore());
         assessment.setMaxScore(req.getMaxScore());
         assessment.setPassed(newPassed);
 
         Assessment saved = assessmentRepository.save(assessment);
         recalculateEnrollmentAverageScore(enrollment);
+        log.info("Assessment {} score corrected from {} to {}/{} (reason: {})",
+                id, previousScore, req.getScore(), req.getMaxScore(), req.getCorrectionReason());
 
         return saved;
     }
@@ -114,6 +121,9 @@ public class AssessmentService {
         Assessment assessment = assessmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Assessment not found with id: " + id));
         Enrollment enrollment = assessment.getEnrollment();
+        if (enrollment.isCertificationIssued()) {
+            throw new IllegalStateException("Cannot delete an assessment for a certified enrollment. Revoke the certificate first.");
+        }
         assessmentRepository.delete(assessment);
         recalculateEnrollmentAverageScore(enrollment);
     }
@@ -121,6 +131,8 @@ public class AssessmentService {
     private void recalculateEnrollmentAverageScore(Enrollment enrollment) {
         List<Assessment> assessments = assessmentRepository.findByEnrollmentId(enrollment.getId());
         if (assessments.isEmpty()) {
+            enrollment.setAssessmentScore(null);
+            enrollmentRepository.save(enrollment);
             return;
         }
 

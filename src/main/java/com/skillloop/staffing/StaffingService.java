@@ -1,19 +1,24 @@
 package com.skillloop.staffing;
 
 import com.skillloop.audit.AuditService;
+import com.skillloop.auth.Role;
 import com.skillloop.auth.User;
 import com.skillloop.claims.ClaimAndVerificationService;
 import com.skillloop.claims.ClaimEnums;
 import com.skillloop.claims.SkillClaim;
 import com.skillloop.claims.SkillClaimRepository;
 import com.skillloop.common.ResourceNotFoundException;
+import com.skillloop.org.Membership;
+import com.skillloop.org.MembershipRepository;
 import com.skillloop.org.Organization;
 import com.skillloop.org.OrganizationRepository;
+import com.skillloop.org.OrganizationType;
 import com.skillloop.skills.Skill;
 import com.skillloop.skills.SkillEnums;
 import com.skillloop.skills.SkillRepository;
 import com.skillloop.training.Trainee;
 import com.skillloop.training.TraineeRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +40,7 @@ public class StaffingService {
     private final TraineeRepository traineeRepository;
     private final SkillClaimRepository skillClaimRepository;
     private final OrganizationRepository organizationRepository;
+    private final MembershipRepository membershipRepository;
     private final ClaimAndVerificationService claimService;
     private final AuditService auditService;
 
@@ -48,6 +54,7 @@ public class StaffingService {
             TraineeRepository traineeRepository,
             SkillClaimRepository skillClaimRepository,
             OrganizationRepository organizationRepository,
+            MembershipRepository membershipRepository,
             ClaimAndVerificationService claimService,
             AuditService auditService) {
         this.projectRepository = projectRepository;
@@ -59,8 +66,36 @@ public class StaffingService {
         this.traineeRepository = traineeRepository;
         this.skillClaimRepository = skillClaimRepository;
         this.organizationRepository = organizationRepository;
+        this.membershipRepository = membershipRepository;
         this.claimService = claimService;
         this.auditService = auditService;
+    }
+
+    private Set<Long> resolveCallerOrgIds(User caller) {
+        if (caller == null || caller.getRole() == Role.ADMIN) {
+            return null; // unrestricted
+        }
+        return membershipRepository.findByUserIdAndActiveTrue(caller.getId()).stream()
+                .map(m -> m.getOrganization().getId())
+                .collect(Collectors.toSet());
+    }
+
+    private void assertProjectAccess(User caller, Project project) {
+        Set<Long> allowedOrgIds = resolveCallerOrgIds(caller);
+        if (allowedOrgIds == null) return;
+        boolean matchesOrg = project.getOrganization() != null && allowedOrgIds.contains(project.getOrganization().getId());
+        boolean isOwner = project.getOwningManager() != null && project.getOwningManager().getId().equals(caller.getId());
+        if (!matchesOrg && !isOwner) {
+            throw new AccessDeniedException("Access denied: project belongs to another organization");
+        }
+    }
+
+    private void assertEmployeeOrgAccess(User caller, Trainee employee) {
+        Set<Long> allowedOrgIds = resolveCallerOrgIds(caller);
+        if (allowedOrgIds == null) return;
+        if (employee.getOrganization() == null || !allowedOrgIds.contains(employee.getOrganization().getId())) {
+            throw new AccessDeniedException("Access denied: employee belongs to another organization");
+        }
     }
 
     @Transactional
@@ -75,7 +110,18 @@ public class StaffingService {
         if (req.getOrganizationId() != null) {
             Organization org = organizationRepository.findById(req.getOrganizationId())
                     .orElseThrow(() -> new ResourceNotFoundException("Organization", req.getOrganizationId()));
+            Set<Long> allowed = resolveCallerOrgIds(manager);
+            if (allowed != null && !allowed.contains(org.getId())) {
+                throw new AccessDeniedException("Access denied: you do not belong to organization " + org.getId());
+            }
             project.setOrganization(org);
+        } else if (manager != null) {
+            List<Membership> memberships = membershipRepository.findByUserIdAndActiveTrue(manager.getId());
+            memberships.stream()
+                    .filter(m -> m.getOrganization().getType() == OrganizationType.COMPANY)
+                    .findFirst()
+                    .or(() -> memberships.stream().findFirst())
+                    .ifPresent(m -> project.setOrganization(m.getOrganization()));
         }
         Project saved = projectRepository.save(project);
         auditService.log(null, "Project", saved.getId(), "CREATE_PROJECT", "Created project " + saved.getName());
@@ -83,15 +129,30 @@ public class StaffingService {
     }
 
     public List<StaffingDtos.ProjectView> listProjects() {
+        return listProjects(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffingDtos.ProjectView> listProjects(User caller) {
+        Set<Long> allowed = resolveCallerOrgIds(caller);
         return projectRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(p -> allowed == null
+                        || (p.getOrganization() != null && allowed.contains(p.getOrganization().getId()))
+                        || (p.getOwningManager() != null && caller != null && p.getOwningManager().getId().equals(caller.getId())))
                 .map(this::toProjectView)
                 .toList();
     }
 
     @Transactional
     public StaffingDtos.ProjectRoleView addProjectRole(Long projectId, StaffingDtos.CreateProjectRoleRequest req) {
+        return addProjectRole(null, projectId, req);
+    }
+
+    @Transactional
+    public StaffingDtos.ProjectRoleView addProjectRole(User caller, Long projectId, StaffingDtos.CreateProjectRoleRequest req) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", projectId));
+        assertProjectAccess(caller, project);
         ProjectRole role = new ProjectRole();
         role.setProject(project);
         role.setTitle(req.getTitle().trim());
@@ -107,12 +168,26 @@ public class StaffingService {
 
     @Transactional
     public StaffingDtos.StaffingComparisonView compareCandidates(Long projectRoleId) {
+        return compareCandidates(null, projectRoleId);
+    }
+
+    @Transactional
+    public StaffingDtos.StaffingComparisonView compareCandidates(User caller, Long projectRoleId) {
         ProjectRole role = projectRoleRepository.findById(projectRoleId)
                 .orElseThrow(() -> new ResourceNotFoundException("ProjectRole", projectRoleId));
+        assertProjectAccess(caller, role.getProject());
 
-        List<Trainee> candidates = role.getProject().getOrganization() != null
-                ? traineeRepository.findByOrganizationIdAndActiveTrue(role.getProject().getOrganization().getId())
-                : traineeRepository.findByActiveTrue().stream().limit(15).toList();
+        Set<Long> allowed = resolveCallerOrgIds(caller);
+        List<Trainee> candidates;
+        if (role.getProject().getOrganization() != null) {
+            candidates = traineeRepository.findByOrganizationIdAndActiveTrue(role.getProject().getOrganization().getId());
+        } else if (allowed != null) {
+            candidates = allowed.stream()
+                    .flatMap(orgId -> traineeRepository.findByOrganizationIdAndActiveTrue(orgId).stream())
+                    .toList();
+        } else {
+            candidates = traineeRepository.findByActiveTrue().stream().limit(15).toList();
+        }
 
         List<StaffingDtos.CandidateComparisonRow> rows = new ArrayList<>();
         StringBuilder hashBuilder = new StringBuilder(role.getTitle()).append(":");
@@ -205,6 +280,8 @@ public class StaffingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", req.getEmployeeId()));
         ProjectRole role = projectRoleRepository.findById(req.getProjectRoleId())
                 .orElseThrow(() -> new ResourceNotFoundException("ProjectRole", req.getProjectRoleId()));
+        assertProjectAccess(manager, role.getProject());
+        assertEmployeeOrgAccess(manager, employee);
 
         AssignedTraining training = new AssignedTraining();
         training.setEmployee(employee);
@@ -231,7 +308,20 @@ public class StaffingService {
     }
 
     public List<StaffingDtos.AssignedTrainingView> getAllAssignedTrainings() {
+        return getAllAssignedTrainings(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffingDtos.AssignedTrainingView> getAllAssignedTrainings(User caller) {
+        Set<Long> allowed = resolveCallerOrgIds(caller);
         return assignedTrainingRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(t -> {
+                    if (allowed == null) return true;
+                    Project p = t.getProjectRole().getProject();
+                    boolean matchesOrg = p.getOrganization() != null && allowed.contains(p.getOrganization().getId());
+                    boolean isOwner = p.getOwningManager() != null && caller != null && p.getOwningManager().getId().equals(caller.getId());
+                    return matchesOrg || isOwner;
+                })
                 .map(this::toTrainingView)
                 .toList();
     }
@@ -242,7 +332,22 @@ public class StaffingService {
         AssignedTraining training = assignedTrainingRepository.findById(trainingId)
                 .orElseThrow(() -> new ResourceNotFoundException("AssignedTraining", trainingId));
         if (!training.getEmployee().getId().equals(employee.getId())) {
-            throw new IllegalArgumentException("You can only submit evidence for your own assigned training");
+            throw new AccessDeniedException("You can only submit evidence for your own assigned training");
+        }
+        if (training.getStatus() == AssignedTraining.TrainingStatus.MANAGER_APPROVED) {
+            throw new IllegalStateException("Approved training cannot be modified");
+        }
+        if (req.getStatus() != null
+                && req.getStatus() != AssignedTraining.TrainingStatus.IN_PROGRESS
+                && req.getStatus() != AssignedTraining.TrainingStatus.EVIDENCE_SUBMITTED) {
+            throw new AccessDeniedException("Employees can only set training status to IN_PROGRESS or EVIDENCE_SUBMITTED");
+        }
+        if (req.getEvidenceUrl() != null && !req.getEvidenceUrl().isBlank()) {
+            String lowerUrl = req.getEvidenceUrl().trim().toLowerCase();
+            if (lowerUrl.startsWith("javascript:") || lowerUrl.startsWith("data:") || lowerUrl.startsWith("vbscript:")
+                    || (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://") && !lowerUrl.startsWith("/"))) {
+                throw new IllegalArgumentException("Evidence URL must start with http://, https://, or /");
+            }
         }
         training.setSubmittedEvidenceTitle(req.getEvidenceTitle());
         training.setSubmittedEvidenceUrl(req.getEvidenceUrl());
@@ -256,6 +361,10 @@ public class StaffingService {
     public StaffingDtos.AssignedTrainingView reviewTrainingEvidence(User manager, Long trainingId, StaffingDtos.ReviewTrainingRequest req) {
         AssignedTraining training = assignedTrainingRepository.findById(trainingId)
                 .orElseThrow(() -> new ResourceNotFoundException("AssignedTraining", trainingId));
+        assertProjectAccess(manager, training.getProjectRole().getProject());
+        if (training.getStatus() != AssignedTraining.TrainingStatus.EVIDENCE_SUBMITTED) {
+            throw new IllegalStateException("Completion evidence must be submitted before manager review");
+        }
         training.setStatus(req.isApproved() ? AssignedTraining.TrainingStatus.MANAGER_APPROVED : AssignedTraining.TrainingStatus.NEEDS_REVISION);
         training.setManagerReviewNotes(req.getNotes());
         training.setReviewedAt(LocalDateTime.now());
@@ -297,6 +406,8 @@ public class StaffingService {
                 .orElseThrow(() -> new ResourceNotFoundException("ProjectRole", req.getProjectRoleId()));
         Trainee employee = traineeRepository.findById(req.getEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", req.getEmployeeId()));
+        assertProjectAccess(manager, role.getProject());
+        assertEmployeeOrgAccess(manager, employee);
 
         Assignment assignment = new Assignment();
         assignment.setProjectRole(role);
@@ -326,7 +437,20 @@ public class StaffingService {
     }
 
     public List<StaffingDtos.AssignmentView> listAssignments() {
+        return listAssignments(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffingDtos.AssignmentView> listAssignments(User caller) {
+        Set<Long> allowed = resolveCallerOrgIds(caller);
         return assignmentRepository.findAllByOrderByDecidedAtDesc().stream()
+                .filter(a -> {
+                    if (allowed == null) return true;
+                    Project p = a.getProjectRole().getProject();
+                    boolean matchesOrg = p.getOrganization() != null && allowed.contains(p.getOrganization().getId());
+                    boolean isOwner = p.getOwningManager() != null && caller != null && p.getOwningManager().getId().equals(caller.getId());
+                    return matchesOrg || isOwner;
+                })
                 .map(this::toAssignmentView)
                 .toList();
     }

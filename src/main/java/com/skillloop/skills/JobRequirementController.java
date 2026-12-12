@@ -57,7 +57,7 @@ public class JobRequirementController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF', 'EMPLOYER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'INSTITUTE_STAFF', 'EMPLOYER', 'MANAGER')")
     @Operation(summary = "Create an employer job requirement, with automatic AI skill extraction from description")
     public ResponseEntity<ApiResponse<JobRequirement>> createJob(@Valid @RequestBody SkillDtos.CreateJobRequirementRequest req) {
         JobRequirement job = new JobRequirement(

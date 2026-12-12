@@ -46,6 +46,9 @@ public class BatchService {
         if (batchRepository.findByBatchCode(req.getBatchCode()).isPresent()) {
             throw new IllegalArgumentException("Batch with code " + req.getBatchCode() + " already exists");
         }
+        if (req.getStartDate() != null && req.getEndDate() != null && req.getEndDate().isBefore(req.getStartDate())) {
+            throw new IllegalArgumentException("Batch end date cannot be before start date");
+        }
 
         Batch batch = new Batch(
                 req.getBatchCode(),
@@ -66,6 +69,9 @@ public class BatchService {
 
         if (req.getStartDate() != null) batch.setStartDate(req.getStartDate());
         if (req.getEndDate() != null) batch.setEndDate(req.getEndDate());
+        if (batch.getStartDate() != null && batch.getEndDate() != null && batch.getEndDate().isBefore(batch.getStartDate())) {
+            throw new IllegalArgumentException("Batch end date cannot be before start date");
+        }
         if (req.getTrainerName() != null) batch.setTrainerName(req.getTrainerName());
         if (req.getMaxCapacity() != null) {
             long activeEnrollments = enrollmentRepository.findByBatchId(id).stream()

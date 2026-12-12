@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,8 +15,16 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/claims")
+@PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN', 'INSTITUTE_STAFF')")
 @Tag(name = "Skill Claims & Evidence", description = "Employee skill claims, corrections, evidence attachments, and explicit employer visibility submission")
 public class ClaimController {
+
+    private User requireUser(Authentication auth) {
+        if (auth == null || !(auth.getPrincipal() instanceof User u)) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        return u;
+    }
 
     private final ClaimAndVerificationService claimService;
 
@@ -25,8 +35,7 @@ public class ClaimController {
     @GetMapping("/me")
     @Operation(summary = "List all skill claims for the authenticated employee (resolved from JWT)")
     public ResponseEntity<ApiResponse<List<ClaimDtos.SkillClaimView>>> getMyClaims(Authentication auth) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok(claimService.getMyClaims(user)));
+        return ResponseEntity.ok(ApiResponse.ok(claimService.getMyClaims(requireUser(auth))));
     }
 
     @PostMapping("/me")
@@ -34,8 +43,7 @@ public class ClaimController {
     public ResponseEntity<ApiResponse<ClaimDtos.SkillClaimView>> createOrUpdateClaim(
             Authentication auth,
             @Valid @RequestBody ClaimDtos.CreateClaimRequest request) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Skill claim saved", claimService.createOrUpdateClaim(user, request)));
+        return ResponseEntity.ok(ApiResponse.ok("Skill claim saved", claimService.createOrUpdateClaim(requireUser(auth), request)));
     }
 
     @PutMapping("/me/{claimId}")
@@ -44,8 +52,7 @@ public class ClaimController {
             Authentication auth,
             @PathVariable Long claimId,
             @Valid @RequestBody ClaimDtos.UpdateClaimRequest request) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Skill claim updated", claimService.updateClaim(user, claimId, request)));
+        return ResponseEntity.ok(ApiResponse.ok("Skill claim updated", claimService.updateClaim(requireUser(auth), claimId, request)));
     }
 
     @PostMapping("/me/{claimId}/submit")
@@ -53,8 +60,7 @@ public class ClaimController {
     public ResponseEntity<ApiResponse<ClaimDtos.SkillClaimView>> submitToEmployer(
             Authentication auth,
             @PathVariable Long claimId) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Claim submitted to employer-visible profile", claimService.submitClaimToEmployer(user, claimId)));
+        return ResponseEntity.ok(ApiResponse.ok("Claim submitted to employer-visible profile", claimService.submitClaimToEmployer(requireUser(auth), claimId)));
     }
 
     @PostMapping("/me/{claimId}/withdraw")
@@ -62,8 +68,7 @@ public class ClaimController {
     public ResponseEntity<ApiResponse<ClaimDtos.SkillClaimView>> withdrawVisibility(
             Authentication auth,
             @PathVariable Long claimId) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Claim visibility withdrawn", claimService.withdrawClaimVisibility(user, claimId)));
+        return ResponseEntity.ok(ApiResponse.ok("Claim visibility withdrawn", claimService.withdrawClaimVisibility(requireUser(auth), claimId)));
     }
 
     @PostMapping("/me/evidence")
@@ -71,7 +76,6 @@ public class ClaimController {
     public ResponseEntity<ApiResponse<ClaimDtos.EvidenceView>> addEvidence(
             Authentication auth,
             @Valid @RequestBody ClaimDtos.CreateEvidenceRequest request) {
-        User user = (User) auth.getPrincipal();
-        return ResponseEntity.ok(ApiResponse.ok("Evidence attached", claimService.addEvidence(user, request)));
+        return ResponseEntity.ok(ApiResponse.ok("Evidence attached", claimService.addEvidence(requireUser(auth), request)));
     }
 }

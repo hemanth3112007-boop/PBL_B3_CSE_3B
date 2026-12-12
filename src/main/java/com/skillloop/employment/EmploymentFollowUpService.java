@@ -84,12 +84,20 @@ public class EmploymentFollowUpService {
             followUp.setCurrentJobRole(req.getCurrentJobRole());
             followUp.setCurrentOrganization(req.getCurrentOrganization());
             followUp.setCurrentSalaryBand(req.getCurrentSalaryBand());
-            followUp.setRetentionStatus(req.getRetentionStatus() != null ? req.getRetentionStatus() : EmploymentEnums.RetentionStatus.NOT_APPLICABLE);
+            EmploymentEnums.RetentionStatus resolvedRetention = req.getRetentionStatus();
+            if (resolvedRetention == null) {
+                resolvedRetention = switch (req.getReportedStatus()) {
+                    case EMPLOYED, SELF_EMPLOYED, APPRENTICESHIP -> EmploymentEnums.RetentionStatus.STILL_EMPLOYED;
+                    case UNEMPLOYED -> EmploymentEnums.RetentionStatus.LEFT_JOB;
+                    case FURTHER_EDUCATION, OUTCOME_UNKNOWN -> EmploymentEnums.RetentionStatus.NOT_APPLICABLE;
+                };
+            }
+            followUp.setRetentionStatus(resolvedRetention);
             followUp.setFollowUpNotes(req.getFollowUpNotes());
 
-            // If an outcome exists, update its retention status & salary band with the latest follow-up signal
-            if (followUp.getOutcome() != null && req.getRetentionStatus() != null) {
-                followUp.getOutcome().setRetentionStatus(req.getRetentionStatus());
+            // Sync latest retention status and salary band back to the linked outcome
+            if (followUp.getOutcome() != null) {
+                followUp.getOutcome().setRetentionStatus(resolvedRetention);
                 if (req.getCurrentSalaryBand() != null) {
                     followUp.getOutcome().setSalaryBand(req.getCurrentSalaryBand());
                 }

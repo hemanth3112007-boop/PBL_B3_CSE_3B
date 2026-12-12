@@ -9,12 +9,13 @@ import {
   User as UserIcon,
   ShieldCheck
 } from 'lucide-react';
-import { PageId } from './Sidebar';
+import { PageId, PortalMode } from './Sidebar';
 import { TargetRole } from '../data/mockProfiles';
 import { UserSummary } from '../types/api';
 
 interface TopHeaderProps {
   activePage: PageId;
+  portalMode?: PortalMode;
   targetRole: TargetRole;
   targetRoles: TargetRole[];
   onSelectTargetRole: (role: TargetRole) => void;
@@ -29,6 +30,7 @@ interface TopHeaderProps {
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   activePage: _activePage,
+  portalMode = 'trainee',
   targetRole,
   targetRoles,
   onSelectTargetRole,
@@ -51,7 +53,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       <div className="flex items-center gap-2" />
 
       <div className="flex items-center gap-2.5">
-        {/* Target Role Dropdown */}
+        {/* Target Role Dropdown (Individual Portal only) */}
+        {portalMode === 'trainee' && (
         <div className="relative">
           <button
             onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
@@ -90,6 +93,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Sync Platforms Button */}
         <button
@@ -149,7 +153,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </button>
 
-        {/* Share Codolio Card Button */}
+        {/* Share Summary Card Button (Individual Portal only) */}
+        {portalMode === 'trainee' && (
         <button
           onClick={onOpenCardModal}
           className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#2cbb5d] hover:bg-[#22a450] text-[#050505] transition-colors shadow-sm shadow-[#2cbb5d]/20 cursor-pointer"
@@ -157,6 +162,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <Share2 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Share Card</span>
         </button>
+        )}
       </div>
     </header>
   );

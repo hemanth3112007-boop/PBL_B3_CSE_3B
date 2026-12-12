@@ -36,10 +36,10 @@ public class AuthController {
     @GetMapping("/me")
     @Operation(summary = "Get current authenticated user info including active memberships")
     public ResponseEntity<ApiResponse<AuthDtos.UserSummary>> getCurrentUser(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof User user)) {
             return ResponseEntity.status(401).body(ApiResponse.error("Unauthenticated"));
         }
-        User user = (User) authentication.getPrincipal();
         return ResponseEntity.ok(ApiResponse.ok(authService.getCurrentUser(user.getUsername())));
     }
 }

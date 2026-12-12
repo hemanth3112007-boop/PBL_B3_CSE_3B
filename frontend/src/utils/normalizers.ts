@@ -124,7 +124,7 @@ export function normalizeEmploymentOutcome(raw: JsonRecord): EmploymentOutcome {
     exactSalary: raw.exactSalary ?? raw.exactMonthlySalary,
     joiningDate: raw.joiningDate ?? '',
     retentionStatus: raw.retentionStatus ?? 'NOT_APPLICABLE',
-    jobRelevance: raw.jobRelevance ?? 'NOT_APPLICABLE',
+    jobRelevance: raw.jobRelevance ?? 'UNKNOWN',
     verificationSource: raw.verificationSource ?? 'SELF_REPORTED',
     verificationStatus: raw.verificationStatus ?? 'UNVERIFIED',
     dataQualityLabel: raw.dataQualityLabel ?? 'LOW_CONFIDENCE',
@@ -135,7 +135,7 @@ export function normalizeFollowUp(raw: JsonRecord): FollowUpRecord {
   const milestoneText = String(raw.milestone ?? '');
   const milestone = milestoneText.includes('12') ? 12 : milestoneText.includes('6') ? 6 : 3;
   const channel = String(raw.channel ?? 'WEB').toLowerCase();
-  const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'sms' ? 'SMS' : channel === 'phone' ? 'Phone' : 'Web';
+  const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : channel === 'sms' ? 'SMS' : (channel === 'phone' || channel === 'staff_call') ? 'Phone' : 'Web';
   return {
     id: raw.id,
     milestone,
@@ -153,6 +153,7 @@ export function normalizeFollowUp(raw: JsonRecord): FollowUpRecord {
 export function normalizeVerification(raw: JsonRecord): EmploymentVerification {
   return {
     id: raw.id,
+    status: raw.status ?? (raw.conflictFlag ? 'CONFLICT_DETECTED' : 'PENDING_REVIEW'),
     evidenceType: raw.evidenceType ?? '',
     documentUrl: raw.documentUrl ?? raw.evidenceDocumentUrl,
     employerContact: raw.employerContact ?? raw.employerContactPerson ?? raw.employerContactEmail,

@@ -64,7 +64,19 @@ public class AnalyticsService {
         List<Enrollment> completedEnrollments = enrollmentRepository.findByStatus(Enrollment.EnrollmentStatus.COMPLETED);
         long totalCompleted = completedEnrollments.size();
 
-        List<EmploymentOutcome> outcomes = outcomeRepository.findAll();
+        Map<Long, EmploymentOutcome> latestByTrainee = new LinkedHashMap<>();
+        for (EmploymentOutcome o : outcomeRepository.findAll()) {
+            if (o.getTrainee() == null) continue;
+            latestByTrainee.merge(o.getTrainee().getId(), o, (prev, next) -> {
+                if (prev.getCreatedAt() == null) return next;
+                if (next.getCreatedAt() == null) return prev;
+                if (next.getCreatedAt().isAfter(prev.getCreatedAt())) return next;
+                if (next.getCreatedAt().isEqual(prev.getCreatedAt()) && next.getId() != null && prev.getId() != null
+                        && next.getId() > prev.getId()) return next;
+                return prev;
+            });
+        }
+        List<EmploymentOutcome> outcomes = new ArrayList<>(latestByTrainee.values());
 
         long employed = outcomes.stream().filter(o -> o.getStatus() == EmploymentEnums.EmploymentStatus.EMPLOYED).count();
         long selfEmployed = outcomes.stream().filter(o -> o.getStatus() == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED).count();
@@ -92,7 +104,8 @@ public class AnalyticsService {
                 .distinct()
                 .count();
 
-        double rawRate = totalCompleted > 0 ? (double) completedWithPositiveOutcome / totalCompleted * 100.0 : 0.0;
+        long distinctCompletedTrainees = completedTraineeIds.size();
+        double rawRate = distinctCompletedTrainees > 0 ? (double) completedWithPositiveOutcome / distinctCompletedTrainees * 100.0 : 0.0;
         rawRate = Math.min(100.0, Math.max(0.0, rawRate));
 
         long verifiedCount = outcomes.stream()
@@ -129,11 +142,13 @@ public class AnalyticsService {
             long promoted = followUps.stream().filter(f -> f.getRetentionStatus() == EmploymentEnums.RetentionStatus.PROMOTED).count();
             long changedJob = followUps.stream().filter(f -> f.getRetentionStatus() == EmploymentEnums.RetentionStatus.CHANGED_JOB).count();
             long leftJob = followUps.stream().filter(f -> f.getRetentionStatus() == EmploymentEnums.RetentionStatus.LEFT_JOB || f.getRetentionStatus() == EmploymentEnums.RetentionStatus.TERMINATED).count();
-            long pending = followUps.stream().filter(f -> f.getResponseStatus() == EmploymentEnums.FollowUpResponseStatus.PENDING).count();
             long unknown = followUps.stream().filter(f -> f.getResponseStatus() == EmploymentEnums.FollowUpResponseStatus.NO_RESPONSE || f.getReportedStatus() == EmploymentEnums.EmploymentStatus.OUTCOME_UNKNOWN).count();
 
             long retained = stillEmployed + promoted + changedJob;
-            long respondedTotal = total - unknown - pending;
+            long respondedTotal = followUps.stream()
+                    .filter(f -> f.getResponseStatus() == EmploymentEnums.FollowUpResponseStatus.RESPONDED
+                            && f.getReportedStatus() != EmploymentEnums.EmploymentStatus.OUTCOME_UNKNOWN)
+                    .count();
             double retentionRate = respondedTotal > 0 ? (double) retained / respondedTotal * 100.0 : 0.0;
             retentionRate = Math.min(100.0, Math.max(0.0, retentionRate));
 
@@ -170,6 +185,16 @@ public class AnalyticsService {
 
     public List<AnalyticsDtos.CoursePerformanceMetric> getCoursePerformance() {
         List<Course> courses = courseRepository.findAll();
+        Map<Long, List<Enrollment>> enrollmentsByCourse = enrollmentRepository.findAll().stream()
+                .filter(e -> e.getBatch() != null && e.getBatch().getCourse() != null)
+                .collect(Collectors.groupingBy(e -> e.getBatch().getCourse().getId()));
+        Map<Long, List<EmploymentOutcome>> outcomesByCourse = outcomeRepository.findAll().stream()
+                .filter(o -> o.getCourse() != null)
+                .collect(Collectors.groupingBy(o -> o.getCourse().getId()));
+        Map<Long, List<SkillGapAnalysisResult>> analysesByCourse = skillGapRepository.findAll().stream()
+                .filter(a -> a.getCourse() != null)
+                .collect(Collectors.groupingBy(a -> a.getCourse().getId()));
+
         List<AnalyticsDtos.CoursePerformanceMetric> metrics = new ArrayList<>();
 
         for (Course c : courses) {
@@ -181,11 +206,11 @@ public class AnalyticsService {
             metric.setProviderName(c.getProviderName());
             metric.setDistrict(c.getDistrict());
 
-            List<Enrollment> enrollments = enrollmentRepository.findByBatchCourseId(c.getId());
+            List<Enrollment> enrollments = enrollmentsByCourse.getOrDefault(c.getId(), List.of());
             long enrolled = enrollments.size();
             long completed = enrollments.stream().filter(e -> e.getStatus() == Enrollment.EnrollmentStatus.COMPLETED).count();
 
-            List<EmploymentOutcome> outcomes = outcomeRepository.findByCourseId(c.getId());
+            List<EmploymentOutcome> outcomes = outcomesByCourse.getOrDefault(c.getId(), List.of());
             long employed = outcomes.stream().filter(o ->
                     o.getStatus() == EmploymentEnums.EmploymentStatus.EMPLOYED ||
                     o.getStatus() == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED ||
@@ -203,7 +228,8 @@ public class AnalyticsService {
                                  o.getStatus() == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED ||
                                  o.getStatus() == EmploymentEnums.EmploymentStatus.APPRENTICESHIP)
                     .filter(o -> o.getRetentionStatus() == EmploymentEnums.RetentionStatus.STILL_EMPLOYED ||
-                                 o.getRetentionStatus() == EmploymentEnums.RetentionStatus.PROMOTED)
+                                 o.getRetentionStatus() == EmploymentEnums.RetentionStatus.PROMOTED ||
+                                 o.getRetentionStatus() == EmploymentEnums.RetentionStatus.CHANGED_JOB)
                     .count();
 
             double employmentRate = completed > 0 ? (double) employed / completed * 100.0 : 0.0;
@@ -214,7 +240,7 @@ public class AnalyticsService {
             retentionRate = Math.min(100.0, Math.max(0.0, retentionRate));
             relevanceRate = Math.min(100.0, Math.max(0.0, relevanceRate));
 
-            List<SkillGapAnalysisResult> analyses = skillGapRepository.findByCourseId(c.getId());
+            List<SkillGapAnalysisResult> analyses = analysesByCourse.getOrDefault(c.getId(), List.of());
             double avgMatch = !analyses.isEmpty()
                     ? analyses.stream().mapToDouble(SkillGapAnalysisResult::getMatchPercentage).average().orElse(0.0)
                     : 0.0;
@@ -306,9 +332,11 @@ public class AnalyticsService {
                     .filter(o -> o.getStatus() == EmploymentEnums.EmploymentStatus.EMPLOYED ||
                                  o.getStatus() == EmploymentEnums.EmploymentStatus.SELF_EMPLOYED ||
                                  o.getStatus() == EmploymentEnums.EmploymentStatus.APPRENTICESHIP)
+                    .map(o -> o.getTrainee().getId())
+                    .distinct()
                     .count();
 
-            double rate = count > 0 ? (double) employed / count * 100.0 : 0.0;
+            double rate = count > 0 ? Math.min(100.0, (double) employed / count * 100.0) : 0.0;
             list.add(new AnalyticsDtos.DistrictOutcomeMetric(district, count, employed, Math.round(rate * 10.0) / 10.0));
         }
 

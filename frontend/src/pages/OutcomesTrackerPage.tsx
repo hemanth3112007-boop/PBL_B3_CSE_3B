@@ -10,52 +10,86 @@ import {
   Lock,
   RefreshCw,
 } from 'lucide-react';
-import { EmploymentService, TrainingService } from '../services/modules';
+import { ClaimsService, EmploymentService, StaffingService, TrainingService } from '../services/modules';
 import {
+  AssignedTrainingView,
   EmploymentOutcome,
   FollowUpRecord,
   EmploymentVerification,
   PublicCertificateVerification,
   UserSummary,
+  VerificationRequestView,
 } from '../types/api';
+
+import { PortalMode } from '../components/Sidebar';
 
 interface OutcomesTrackerPageProps {
   currentUser: UserSummary | null;
+  portalMode?: PortalMode;
   onOpenLogin: () => void;
 }
 
 export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
   currentUser,
+  portalMode,
   onOpenLogin,
 }) => {
   const [outcomes, setOutcomes] = useState<EmploymentOutcome[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpRecord[]>([]);
   const [verifications, setVerifications] = useState<EmploymentVerification[]>([]);
+  const [claimVerifications, setClaimVerifications] = useState<VerificationRequestView[]>([]);
+  const [assignedTrainings, setAssignedTrainings] = useState<AssignedTrainingView[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const isAdminOrStaff = currentUser?.role === 'ADMIN' || currentUser?.role === 'INSTITUTE_STAFF';
+  const isEmployerOrManager =
+    portalMode === 'employer' ||
+    (!portalMode && (currentUser?.role === 'EMPLOYER' || currentUser?.role === 'MANAGER'));
+
   // Public Certificate Verifier
-  const [certNumber, setCertNumber] = useState('CERT-2026-CRS-DA-01-001');
+  const [certNumber, setCertNumber] = useState('');
   const [certResult, setCertResult] = useState<PublicCertificateVerification | null>(null);
   const [certError, setCertError] = useState<string | null>(null);
   const [verifyingCert, setVerifyingCert] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
+    setActionError(null);
     try {
-      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'INSTITUTE_STAFF')) {
+      if (isEmployerOrManager) {
         setOutcomes([]);
         setFollowUps([]);
         setVerifications([]);
+        const [tr, cv] = await Promise.all([
+          StaffingService.getAllTrainings().catch(() => []),
+          ClaimsService.getAllVerifications().catch(() => []),
+        ]);
+        setAssignedTrainings(Array.isArray(tr) ? tr : []);
+        setClaimVerifications(Array.isArray(cv) ? cv : []);
         return;
       }
-      const [outRes, folRes, verRes] = await Promise.all([
+      if (!isAdminOrStaff) {
+        setOutcomes([]);
+        setFollowUps([]);
+        setVerifications([]);
+        setClaimVerifications([]);
+        setAssignedTrainings([]);
+        return;
+      }
+      setAssignedTrainings([]);
+      const [outRes, folRes, verRes, cvRes] = await Promise.all([
         EmploymentService.getOutcomes().catch(() => []),
         EmploymentService.getFollowUps().catch(() => []),
         EmploymentService.getVerifications().catch(() => []),
+        ClaimsService.getAllVerifications().catch(() => []),
       ]);
       setOutcomes(Array.isArray(outRes) ? outRes : []);
       setFollowUps(Array.isArray(folRes) ? folRes : []);
       setVerifications(Array.isArray(verRes) ? verRes : []);
+      setClaimVerifications(Array.isArray(cvRes) ? cvRes : []);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to load verification data.');
     } finally {
       setLoading(false);
     }
@@ -63,8 +97,7 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
 
   useEffect(() => {
     loadData();
-    handleVerifyCert('CERT-2026-CRS-DA-01-001');
-  }, [currentUser]);
+  }, [currentUser, portalMode]);
 
   const handleVerifyCert = async (code: string) => {
     if (!code.trim()) return;
@@ -86,6 +119,7 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
     status: 'VERIFIED' | 'FLAGGED_CONFLICT'
   ) => {
     if (!id) return;
+    setActionError(null);
     try {
       await EmploymentService.reviewVerification(
         id,
@@ -93,8 +127,37 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
         status === 'VERIFIED' ? 'Verified via SkillLoop Admin Console' : 'Flagged for audit review'
       );
       await loadData();
-    } catch {
-      // Ignore if unauthorized
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update employment verification.');
+    }
+  };
+
+  const handleReviewClaimVerification = async (
+    requestId: number,
+    newStatus: 'EMPLOYER_CONFIRMED' | 'INDEPENDENTLY_CORROBORATED' | 'REJECTED'
+  ) => {
+    setActionError(null);
+    try {
+      await ClaimsService.reviewVerification(requestId, {
+        newStatus,
+        reviewerNotes: `Reviewed as ${newStatus} via Verification Queue`,
+      });
+      await loadData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not review skill claim verification.');
+    }
+  };
+
+  const handleReviewTraining = async (trainingId: number, approved: boolean) => {
+    setActionError(null);
+    try {
+      await StaffingService.reviewTrainingEvidence(trainingId, {
+        approved,
+        notes: approved ? 'Confirmed via Employer Verification Queue' : 'Please submit clearer completion evidence',
+      });
+      await loadData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not review training evidence.');
     }
   };
 
@@ -167,22 +230,44 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
         </div>
 
         {certResult && (
-          <div className="mt-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div
+            className={`mt-4 p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 text-xs ${
+              certResult.valid
+                ? 'bg-emerald-500/10 border-emerald-500/30'
+                : 'bg-rose-500/10 border-rose-500/30'
+            }`}
+          >
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              {certResult.valid ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              ) : (
+                <AlertTriangle className="w-5 h-5 text-rose-400" />
+              )}
               <div>
                 <div className="font-semibold text-white">
-                  {certResult.courseTitle} ({certResult.certificateNumber})
+                  {certResult.courseTitle ? `${certResult.courseTitle} (${certResult.certificateNumber})` : certResult.certificateNumber}
                 </div>
-                <div className="text-neutral-300">
-                  Holder: <span className="font-mono">{certResult.recipientName}</span> · Authority:{' '}
-                  <span className="font-mono text-emerald-300">{certResult.verifyingAuthority}</span> · Status:{' '}
-                  <span className="font-mono">{certResult.status}</span>
-                </div>
+                {certResult.status !== 'NOT_FOUND' ? (
+                  <div className="text-neutral-300">
+                    {certResult.recipientName ? (
+                      <>
+                        Holder: <span className="font-mono">{certResult.recipientName}</span> ·{' '}
+                      </>
+                    ) : null}
+                    Authority: <span className="font-mono text-emerald-300">{certResult.verifyingAuthority || '—'}</span> · Status:{' '}
+                    <span className="font-mono">{certResult.status}</span>
+                  </div>
+                ) : (
+                  <div className="text-rose-300">{certResult.message || 'No matching credential found.'}</div>
+                )}
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono">
-              {certResult.valid ? 'VALID CREDENTIAL' : 'REVOKED / INVALID'}
+            <span
+              className={`px-2.5 py-1 rounded-lg font-mono ${
+                certResult.valid ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+              }`}
+            >
+              {certResult.valid ? 'VALID CREDENTIAL' : certResult.status === 'REVOKED' ? 'REVOKED' : 'NOT FOUND'}
             </span>
           </div>
         )}
@@ -193,7 +278,107 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
         )}
       </div>
 
+      {actionError && (
+        <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+          {actionError}
+        </div>
+      )}
+
+      {/* Skill Claim Verification Requests Queue (Employer & Institute) */}
+      {(isEmployerOrManager || isAdminOrStaff) && (
+        <div className="bg-[#111111] border border-purple-500/25 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-purple-400" />
+            <span>Skill Claim Verification Requests ({claimVerifications.length})</span>
+          </h2>
+          {claimVerifications.length === 0 ? (
+            <p className="text-xs text-neutral-500">No skill claim verification requests in your scope.</p>
+          ) : (
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {claimVerifications.map((req) => (
+                <div key={req.id} className="p-3.5 rounded-xl bg-[#0A0A0A] border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-semibold text-white">
+                      {req.employeeName} · {req.subjectType} #{req.subjectId} ({req.issuerName})
+                    </div>
+                    <div className="text-neutral-400 mt-0.5">
+                      Status: <span className="font-mono text-purple-300">{req.status}</span> · Provenance: <span className="font-mono">{req.contactProvenance}</span>
+                    </div>
+                  </div>
+                  {(req.status === 'PENDING' || req.status === 'APPEALED') && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleReviewClaimVerification(req.id, 'EMPLOYER_CONFIRMED')}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-medium"
+                      >
+                        Confirm Claim
+                      </button>
+                      {req.contactProvenance !== 'CLAIMANT_SUPPLIED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleReviewClaimVerification(req.id, 'INDEPENDENTLY_CORROBORATED')}
+                          className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-medium"
+                        >
+                          Corroborate
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleReviewClaimVerification(req.id, 'REJECTED')}
+                        className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-medium"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {isEmployerOrManager && (
+        <div className="bg-[#111111] border border-emerald-500/25 rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Assigned Training Evidence Queue ({assignedTrainings.length})</span>
+          </h2>
+          {assignedTrainings.length === 0 ? (
+            <p className="text-xs text-neutral-500">No training evidence currently awaiting review.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {assignedTrainings.map((t) => (
+                <div key={t.id} className="p-3.5 rounded-xl bg-[#0A0A0A] border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-semibold text-white">
+                      {t.employeeName} — {t.targetSkillName} <span className="text-sky-300">({t.projectName} · {t.projectRoleTitle})</span>
+                    </div>
+                    <div className="text-neutral-400 mt-0.5">
+                      Status: <span className="font-mono text-neutral-200">{t.status}</span>
+                      {t.submittedEvidenceTitle ? ` · Evidence: ${t.submittedEvidenceTitle}` : ''}
+                    </div>
+                  </div>
+                  {t.status === 'EVIDENCE_SUBMITTED' && (
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => handleReviewTraining(t.id, true)} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold">
+                        Approve
+                      </button>
+                      <button type="button" onClick={() => handleReviewTraining(t.id, false)} className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-medium">
+                        Request Revision
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Employment Outcomes & Verification Evidence */}
+      {!isEmployerOrManager && (<>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Employment Outcomes */}
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
@@ -251,15 +436,21 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
                   className="p-3.5 rounded-xl bg-[#0A0A0A] border border-white/5 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono text-sky-300">{v.evidenceType}</span>
+                    <span className="text-xs font-mono text-sky-300">{v.evidenceType || 'EVIDENCE'}</span>
                     <span
                       className={`text-[11px] font-mono px-2 py-0.5 rounded ${
-                        v.conflict
+                        v.conflict || v.status === 'CONFLICT_DETECTED'
                           ? 'bg-red-500/15 text-red-300'
-                          : 'bg-emerald-500/15 text-emerald-300'
+                          : v.status === 'VERIFIED'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-amber-500/15 text-amber-300'
                       }`}
                     >
-                      {v.conflict ? 'CONFLICT FLAGGED' : 'CORROBORATED'}
+                      {v.conflict || v.status === 'CONFLICT_DETECTED'
+                        ? 'CONFLICT FLAGGED'
+                        : v.status === 'VERIFIED'
+                        ? 'VERIFIED'
+                        : (v.status || 'PENDING_REVIEW').replaceAll('_', ' ')}
                     </span>
                   </div>
                   <div className="text-xs text-neutral-400">
@@ -268,18 +459,22 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
                   </div>
                   {currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF') && v.id && (
                     <div className="flex gap-2 pt-1">
-                      <button
-                        onClick={() => handleReviewVerification(v.id, 'VERIFIED')}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium"
-                      >
-                        Approve & Verify
-                      </button>
-                      <button
-                        onClick={() => handleReviewVerification(v.id, 'FLAGGED_CONFLICT')}
-                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-medium"
-                      >
-                        Flag Conflict
-                      </button>
+                      {v.status !== 'VERIFIED' && (
+                        <button
+                          onClick={() => handleReviewVerification(v.id, 'VERIFIED')}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium"
+                        >
+                          Approve & Verify
+                        </button>
+                      )}
+                      {!v.conflict && v.status !== 'CONFLICT_DETECTED' && (
+                        <button
+                          onClick={() => handleReviewVerification(v.id, 'FLAGGED_CONFLICT')}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-medium"
+                        >
+                          Flag Conflict
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -342,6 +537,7 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
           </table>
         </div>
       </div>
+      </>)}
     </div>
   );
 };

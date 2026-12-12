@@ -601,6 +601,86 @@ export interface AssignmentView {
   decision: 'PROPOSED' | 'ASSIGNED' | 'REJECTED' | 'COMPLETED';
   rationale: string;
   decidedAt: string;
+  allocationPercent?: number;
+  startDate?: string;
+  endDate?: string;
+  softLockExpiresAt?: string;
+  releasedAt?: string;
+  holdReason?: string;
+  expired?: boolean;
+}
+
+export type BenchStatus = 'ON_BENCH' | 'PARTIAL_CAPACITY' | 'SOFT_LOCKED' | 'ROLLING_OFF_SOON' | 'ALLOCATED';
+export type BenchFrictionBucket =
+  | 'ACTIVE_UPSKILLING'
+  | 'BLOCKED_BY_SOFT_HOLD'
+  | 'ROLLING_OFF_UNMATCHED'
+  | 'IDLE_NEEDS_ASSIGNMENT'
+  | 'FULLY_ALLOCATED';
+
+export interface ActiveAllocationSlot {
+  assignmentId: number;
+  projectRoleId: number;
+  projectName: string;
+  roleTitle: string;
+  decision: 'PROPOSED' | 'ASSIGNED' | 'REJECTED' | 'COMPLETED';
+  allocationPercent: number;
+  startDate?: string;
+  endDate?: string;
+  softLockExpiresAt?: string;
+  holdReason?: string;
+  softLock: boolean;
+  daysRemaining?: number;
+}
+
+export interface BenchEmployeeRow {
+  employeeId: number;
+  employeeName: string;
+  department?: string;
+  currentRole?: string;
+  activeAssignedPercent: number;
+  softLockedPercent: number;
+  remainingCapacityPercent: number;
+  freeCapacityPercent: number;
+  benchStatus: BenchStatus;
+  frictionBucket: BenchFrictionBucket;
+  daysOnBench: number;
+  nextRollOffDate?: string;
+  daysUntilRollOff?: number;
+  activeTrainingCount: number;
+  employerVisibleSkills: string[];
+  activeAllocations: ActiveAllocationSlot[];
+}
+
+export interface SoftLockView {
+  assignmentId: number;
+  projectRoleId: number;
+  projectName: string;
+  roleTitle: string;
+  employeeId: number;
+  employeeName: string;
+  managerUsername: string;
+  allocationPercent: number;
+  holdReason: string;
+  createdAt: string;
+  expiresAt?: string;
+  releasedAt?: string;
+  expired: boolean;
+  daysRemaining: number;
+  holdDragDays: number;
+}
+
+export interface BenchOverviewView {
+  totalOrgEmployees: number;
+  fullyBenchedCount: number;
+  partialCapacityCount: number;
+  rollingOffSoonCount: number;
+  activeSoftLocksCount: number;
+  expiredSoftLocksCount: number;
+  totalHoldDragDays: number;
+  frictionBreakdown: Record<string, number>;
+  roster: BenchEmployeeRow[];
+  softLocks: SoftLockView[];
 }
 
 export interface AuditEventView {

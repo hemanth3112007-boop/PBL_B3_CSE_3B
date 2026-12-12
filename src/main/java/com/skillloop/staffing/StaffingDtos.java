@@ -120,6 +120,11 @@ public class StaffingDtos {
         private Assignment.Decision decision = Assignment.Decision.ASSIGNED;
         @NotBlank(message = "Rationale is required")
         private String rationale;
+        private Integer allocationPercent;
+        private LocalDate startDate;
+        private LocalDate endDate;
+        private Integer softLockDays;
+        private String holdReason;
 
         public Long getProjectRoleId() { return projectRoleId; }
         public void setProjectRoleId(Long projectRoleId) { this.projectRoleId = projectRoleId; }
@@ -129,6 +134,16 @@ public class StaffingDtos {
         public void setDecision(Assignment.Decision decision) { this.decision = decision; }
         public String getRationale() { return rationale; }
         public void setRationale(String rationale) { this.rationale = rationale; }
+        public Integer getAllocationPercent() { return allocationPercent; }
+        public void setAllocationPercent(Integer allocationPercent) { this.allocationPercent = allocationPercent; }
+        public LocalDate getStartDate() { return startDate; }
+        public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
+        public LocalDate getEndDate() { return endDate; }
+        public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+        public Integer getSoftLockDays() { return softLockDays; }
+        public void setSoftLockDays(Integer softLockDays) { this.softLockDays = softLockDays; }
+        public String getHoldReason() { return holdReason; }
+        public void setHoldReason(String holdReason) { this.holdReason = holdReason; }
     }
 
     public record ProjectRoleView(
@@ -216,6 +231,13 @@ public class StaffingDtos {
             String decidedByUsername,
             Assignment.Decision decision,
             String rationale,
-            LocalDateTime decidedAt
+            LocalDateTime decidedAt,
+            Integer allocationPercent,
+            LocalDate startDate,
+            LocalDate endDate,
+            LocalDateTime softLockExpiresAt,
+            LocalDateTime releasedAt,
+            String holdReason,
+            boolean expired
     ) {}
 }

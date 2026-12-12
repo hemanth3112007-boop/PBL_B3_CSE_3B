@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.skillloop.auth.User;
 import com.skillloop.training.Trainee;
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -37,6 +38,24 @@ public class Assignment {
     @Column(nullable = false, length = 1000)
     private String rationale;
 
+    @Column(name = "allocation_percent", nullable = false)
+    private Integer allocationPercent = 100;
+
+    @Column(name = "start_date")
+    private LocalDate startDate;
+
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
+    @Column(name = "soft_lock_expires_at")
+    private LocalDateTime softLockExpiresAt;
+
+    @Column(name = "released_at")
+    private LocalDateTime releasedAt;
+
+    @Column(name = "hold_reason", length = 300)
+    private String holdReason;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime decidedAt = LocalDateTime.now();
 
@@ -53,5 +72,35 @@ public class Assignment {
     public void setDecision(Decision decision) { this.decision = decision; }
     public String getRationale() { return rationale; }
     public void setRationale(String rationale) { this.rationale = rationale; }
+    public Integer getAllocationPercent() { return allocationPercent; }
+    public void setAllocationPercent(Integer allocationPercent) { this.allocationPercent = allocationPercent; }
+    public LocalDate getStartDate() { return startDate; }
+    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
+    public LocalDate getEndDate() { return endDate; }
+    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+    public LocalDateTime getSoftLockExpiresAt() { return softLockExpiresAt; }
+    public void setSoftLockExpiresAt(LocalDateTime softLockExpiresAt) { this.softLockExpiresAt = softLockExpiresAt; }
+    public LocalDateTime getReleasedAt() { return releasedAt; }
+    public void setReleasedAt(LocalDateTime releasedAt) { this.releasedAt = releasedAt; }
+    public String getHoldReason() { return holdReason; }
+    public void setHoldReason(String holdReason) { this.holdReason = holdReason; }
     public LocalDateTime getDecidedAt() { return decidedAt; }
+
+    public boolean isSoftLockExpired(LocalDateTime now) {
+        return decision == Decision.PROPOSED
+                && softLockExpiresAt != null
+                && !softLockExpiresAt.isAfter(now);
+    }
+
+    public boolean isActiveAssigned(LocalDate today) {
+        return decision == Decision.ASSIGNED
+                && releasedAt == null
+                && (endDate == null || !endDate.isBefore(today));
+    }
+
+    public boolean isActiveSoftLock(LocalDateTime now) {
+        return decision == Decision.PROPOSED
+                && releasedAt == null
+                && (softLockExpiresAt == null || softLockExpiresAt.isAfter(now));
+    }
 }

@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -234,7 +235,13 @@ public class StaffingService {
             double readiness = totalReq == 0 ? 100.0 : Math.round((matched.size() * 1000.0) / totalReq) / 10.0;
             String formula = String.format("(employer_visible_matched / required_skills) * 100 = (%d / %d) * 100 = %.1f%%",
                     matched.size(), totalReq, readiness);
-            int availPct = emp.getAvailabilityPercent() != null ? emp.getAvailabilityPercent() : 100;
+            LocalDate today = LocalDate.now();
+            int activeAssignedPct = assignmentRepository.findByEmployeeIdOrderByDecidedAtDesc(emp.getId()).stream()
+                    .filter(a -> a.isActiveAssigned(today))
+                    .mapToInt(a -> a.getAllocationPercent() != null ? a.getAllocationPercent() : 100)
+                    .sum();
+            int baseAvail = emp.getAvailabilityPercent() != null ? emp.getAvailabilityPercent() : 100;
+            int availPct = activeAssignedPct > 0 ? Math.max(0, 100 - activeAssignedPct) : baseAvail;
             boolean availOk = availPct >= (role.getMinAvailabilityPercent() != null ? role.getMinAvailabilityPercent() : 0);
 
             rows.add(new StaffingDtos.CandidateComparisonRow(
@@ -409,12 +416,42 @@ public class StaffingService {
         assertProjectAccess(manager, role.getProject());
         assertEmployeeOrgAccess(manager, employee);
 
+        Assignment.Decision decision = req.getDecision() != null ? req.getDecision() : Assignment.Decision.ASSIGNED;
+        int allocPct = req.getAllocationPercent() != null ? req.getAllocationPercent() : 100;
+        if (allocPct < 1 || allocPct > 100) {
+            throw new IllegalArgumentException("allocationPercent must be between 1 and 100");
+        }
+        if (decision == Assignment.Decision.PROPOSED && req.getSoftLockDays() != null
+                && (req.getSoftLockDays() < 1 || req.getSoftLockDays() > BenchService.MAX_SOFT_LOCK_DAYS)) {
+            throw new IllegalArgumentException("Soft-locks must be between 1 and " + BenchService.MAX_SOFT_LOCK_DAYS + " days (anti-hoarding policy)");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        for (Assignment prev : assignmentRepository.findByEmployeeIdOrderByDecidedAtDesc(employee.getId())) {
+            if (prev.getProjectRole().getId().equals(role.getId()) && prev.getReleasedAt() == null
+                    && (prev.getDecision() == Assignment.Decision.ASSIGNED || prev.getDecision() == Assignment.Decision.PROPOSED)) {
+                prev.setReleasedAt(now);
+                assignmentRepository.save(prev);
+            }
+        }
+
         Assignment assignment = new Assignment();
         assignment.setProjectRole(role);
         assignment.setEmployee(employee);
         assignment.setDecidedBy(manager);
-        assignment.setDecision(req.getDecision() != null ? req.getDecision() : Assignment.Decision.ASSIGNED);
+        assignment.setDecision(decision);
         assignment.setRationale(req.getRationale());
+        assignment.setAllocationPercent(allocPct);
+        assignment.setStartDate(req.getStartDate() != null ? req.getStartDate()
+                : (role.getProject().getStartDate() != null ? role.getProject().getStartDate() : LocalDate.now()));
+        assignment.setEndDate(req.getEndDate() != null ? req.getEndDate() : role.getProject().getEndDate());
+        assignment.setHoldReason(req.getHoldReason());
+        if (decision == Assignment.Decision.PROPOSED) {
+            int days = req.getSoftLockDays() != null ? req.getSoftLockDays() : BenchService.MAX_SOFT_LOCK_DAYS;
+            assignment.setSoftLockExpiresAt(now.plusDays(days));
+        } else if (decision == Assignment.Decision.COMPLETED || decision == Assignment.Decision.REJECTED) {
+            assignment.setReleasedAt(now);
+        }
         Assignment saved = assignmentRepository.save(assignment);
 
         if (saved.getDecision() == Assignment.Decision.ASSIGNED || saved.getDecision() == Assignment.Decision.COMPLETED) {
@@ -534,7 +571,14 @@ public class StaffingService {
                 a.getDecidedBy() != null ? a.getDecidedBy().getUsername() : "system",
                 a.getDecision(),
                 a.getRationale(),
-                a.getDecidedAt()
+                a.getDecidedAt(),
+                a.getAllocationPercent(),
+                a.getStartDate(),
+                a.getEndDate(),
+                a.getSoftLockExpiresAt(),
+                a.getReleasedAt(),
+                a.getHoldReason(),
+                a.isSoftLockExpired(LocalDateTime.now())
         );
     }
 

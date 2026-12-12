@@ -41,6 +41,8 @@ import {
   AssignedTrainingView,
   AssignmentView,
   AuditEventView,
+  BenchOverviewView,
+  SoftLockView,
 } from '../types/api';
 import {
   normalizeAssessment,
@@ -518,7 +520,13 @@ export const StaffingService = {
   listProjects(): Promise<ProjectView[]> {
     return apiRequest<ProjectView[]>('/staffing/projects');
   },
-  createProject(payload: { name: string; description?: string; teamSizeNeeded?: number }): Promise<ProjectView> {
+  createProject(payload: {
+    name: string;
+    description?: string;
+    startDate?: string;
+    endDate?: string;
+    teamSizeNeeded?: number;
+  }): Promise<ProjectView> {
     return apiRequest<ProjectView>('/staffing/projects', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -578,6 +586,11 @@ export const StaffingService = {
     employeeId: number;
     decision: string;
     rationale: string;
+    allocationPercent?: number;
+    startDate?: string;
+    endDate?: string;
+    softLockDays?: number;
+    holdReason?: string;
   }): Promise<AssignmentView> {
     return apiRequest<AssignmentView>('/staffing/assignments', {
       method: 'POST',
@@ -589,5 +602,41 @@ export const StaffingService = {
   },
   getAuditEvents(): Promise<AuditEventView[]> {
     return apiRequest<AuditEventView[]>('/audit-events');
+  },
+};
+
+export const BenchService = {
+  getOverview(): Promise<BenchOverviewView> {
+    return apiRequest<BenchOverviewView>('/staffing/bench/overview');
+  },
+  createSoftLock(payload: {
+    projectRoleId: number;
+    employeeId: number;
+    allocationPercent: number;
+    durationDays: number;
+    holdReason: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<SoftLockView> {
+    return apiRequest<SoftLockView>('/staffing/bench/soft-lock', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  convertSoftLock(assignmentId: number): Promise<AssignmentView> {
+    return apiRequest<AssignmentView>(`/staffing/bench/soft-locks/${assignmentId}/convert`, {
+      method: 'POST',
+    });
+  },
+  releaseAllocation(assignmentId: number, reason?: string): Promise<AssignmentView> {
+    return apiRequest<AssignmentView>(`/staffing/bench/allocations/${assignmentId}/release`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+  sweepExpiredSoftLocks(): Promise<{ sweptCount: number; sweptAt: string }> {
+    return apiRequest<{ sweptCount: number; sweptAt: string }>('/staffing/bench/soft-locks/sweep-expired', {
+      method: 'POST',
+    });
   },
 };

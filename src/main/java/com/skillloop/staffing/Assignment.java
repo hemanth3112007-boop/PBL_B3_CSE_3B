@@ -38,7 +38,7 @@ public class Assignment {
     @Column(nullable = false, length = 1000)
     private String rationale;
 
-    @Column(name = "allocation_percent", nullable = false)
+    @Column(name = "allocation_percent", nullable = false, columnDefinition = "integer default 100")
     private Integer allocationPercent = 100;
 
     @Column(name = "start_date")
@@ -72,7 +72,9 @@ public class Assignment {
     public void setDecision(Decision decision) { this.decision = decision; }
     public String getRationale() { return rationale; }
     public void setRationale(String rationale) { this.rationale = rationale; }
-    public Integer getAllocationPercent() { return allocationPercent; }
+    public Integer getAllocationPercent() {
+        return allocationPercent != null ? allocationPercent : 100;
+    }
     public void setAllocationPercent(Integer allocationPercent) { this.allocationPercent = allocationPercent; }
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }

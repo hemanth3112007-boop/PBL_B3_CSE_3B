@@ -63,7 +63,7 @@ public class SkillClaim {
     private LocalDateTime withdrawnAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "verification_depth", nullable = false, length = 30)
+    @Column(name = "verification_depth", nullable = false, length = 30, columnDefinition = "varchar(30) default 'SELF_CLAIMED'")
     private ClaimEnums.VerificationDepth verificationDepth = ClaimEnums.VerificationDepth.SELF_CLAIMED;
 
     @Column(name = "last_verified_at")
@@ -123,7 +123,9 @@ public class SkillClaim {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
-    public ClaimEnums.VerificationDepth getVerificationDepth() { return verificationDepth; }
+    public ClaimEnums.VerificationDepth getVerificationDepth() {
+        return verificationDepth != null ? verificationDepth : ClaimEnums.VerificationDepth.SELF_CLAIMED;
+    }
     public void setVerificationDepth(ClaimEnums.VerificationDepth verificationDepth) { this.verificationDepth = verificationDepth; }
     public LocalDateTime getLastVerifiedAt() { return lastVerifiedAt; }
     public void setLastVerifiedAt(LocalDateTime lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }

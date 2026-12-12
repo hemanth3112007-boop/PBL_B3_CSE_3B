@@ -1,4 +1,4 @@
-import{F as e,P as t,T as n,c as r,d as i,f as a,j as o,w as s}from"./index-BMdz7O2Q.js";import{t as c}from"./triangle-alert-F2N5hqdd.js";import{t as l}from"./sparkles-Bw3W6FBj.js";import{t as u}from"./trash-2-Cb2yFci1.js";var d=o(`file-search`,[[`path`,{d:`M14 2v4a2 2 0 0 0 2 2h4`,key:`tnqrlb`}],[`path`,{d:`M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3`,key:`ms7g94`}],[`path`,{d:`m9 18-1.5-1.5`,key:`1j6qii`}],[`circle`,{cx:`5`,cy:`14`,r:`3`,key:`ufru5t`}]]),f=e(t(),1),p=a(),m=`KAVYA RAO
+import{F as e,P as t,T as n,c as r,d as i,f as a,j as o,w as s}from"./index-9NQJgBRk.js";import{t as c}from"./triangle-alert-BpHOkZmb.js";import{t as l}from"./sparkles-IEnQbBGp.js";import{t as u}from"./trash-2-C6eH0SGI.js";var d=o(`file-search`,[[`path`,{d:`M14 2v4a2 2 0 0 0 2 2h4`,key:`tnqrlb`}],[`path`,{d:`M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3`,key:`ms7g94`}],[`path`,{d:`m9 18-1.5-1.5`,key:`1j6qii`}],[`circle`,{cx:`5`,cy:`14`,r:`3`,key:`ufru5t`}]]),f=e(t(),1),p=a(),m=`KAVYA RAO
 Bengaluru, India | kavya.rao@example.com | +91 99001 12233
 EDUCATION
 B.E. Computer Science, DSATM Bengaluru

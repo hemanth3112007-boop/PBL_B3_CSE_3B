@@ -135,16 +135,24 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   };
 
   const handleSelectSeededJob = (idStr: string) => {
+    const previousId = selectedJobId;
     setSelectedJobId(idStr);
-    if (idStr === 'custom') return;
+    setError('');
+    setResult(null);
+    setPrivateExploration(null);
+    if (idStr === 'custom') {
+      if (previousId !== 'custom') {
+        setJdText('');
+        setJdFileName(null);
+      }
+      return;
+    }
     const found = jobs.find((j) => String(j.id) === idStr);
     if (found) {
       setCompanyInput(found.company);
       setRoleInput(found.jobTitle);
       setJdText(found.rawJobDescription || '');
       setJdFileName(null);
-      setResult(null);
-      setPrivateExploration(null);
     }
   };
 

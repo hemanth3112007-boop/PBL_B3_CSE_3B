@@ -132,14 +132,24 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   };
 
   const handleJobSelect = (value: string) => {
+    const previousJobId = selectedJobId;
     userChoseTargetRef.current = true;
     setSelectedJobId(value);
-    if (value === 'custom') return;
+    setErrorMsg(null);
+    setResult(null);
+    if (value === 'custom') {
+      if (previousJobId !== 'custom') {
+        setJobDescription('');
+        setJdFileName(null);
+      }
+      return;
+    }
     const found = jobs.find((j) => String(j.id) === value);
     if (found) {
       setJdFileName(null);
+      setCompanyInput(found.company || '');
+      setRoleInput(found.jobTitle || '');
       setJobDescription(found.rawJobDescription || '');
-      setResult(null);
     }
   };
 
@@ -158,6 +168,11 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
 
     if (!selectedFile && !effectiveResumeText.trim()) {
       setErrorMsg('Please upload a resume file (.pdf, .docx, .txt, .md) or paste your resume text first.');
+      return;
+    }
+
+    if (selectedJobId === 'custom' && jobDescription.trim().length < 20) {
+      setErrorMsg('Paste the target job description (at least 20 characters) or click "Upload JD File" above before scanning.');
       return;
     }
 
@@ -426,6 +441,9 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                   className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60"
                 />
               </div>
+              <p className="text-[11px] text-neutral-400">
+                Company &amp; role are labels only — paste or upload the actual JD below to recalculate your match score.
+              </p>
               {jdFileName && (
                 <div className="text-[11px] font-mono text-emerald-300">
                   Loaded JD: {jdFileName}
@@ -462,8 +480,9 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                   userChoseTargetRef.current = true;
                   setSelectedJobId('custom');
                   setJobDescription(e.target.value);
+                  setResult(null);
                 }}
-                placeholder="Paste target job description here to check skill match..."
+                placeholder="Paste the real job description here (or click Upload JD File above) to compute your skill match..."
                 className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl p-3 text-xs text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-emerald-500/50 font-mono"
               />
             </div>

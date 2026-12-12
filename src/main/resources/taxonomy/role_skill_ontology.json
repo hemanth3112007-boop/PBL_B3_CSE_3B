@@ -1,0 +1,200 @@
+[
+  {
+    "id": "software-engineer",
+    "canonicalTitle": "Software Engineer",
+    "domain": "Engineering",
+    "aliases": ["swe", "sde", "sde1", "sde2", "software developer", "application developer", "programmer", "systems engineer"],
+    "coreSkills": ["Java", "Python", "SQL", "REST API", "Git", "Docker", "Linux", "Data Structures", "Unit Testing"],
+    "juniorSkills": ["Git", "SQL", "REST API", "Problem Solving"],
+    "seniorSkills": ["System Design", "CI/CD", "Microservices", "Observability", "Distributed Systems"]
+  },
+  {
+    "id": "backend-engineer",
+    "canonicalTitle": "Backend Engineer",
+    "domain": "Engineering",
+    "aliases": ["be", "back-end engineer", "server engineer", "api engineer", "java developer", "spring boot developer", "node developer", "golang developer"],
+    "coreSkills": ["Java", "Spring Boot", "PostgreSQL", "SQL", "REST API", "Docker", "Git", "Redis", "Linux"],
+    "juniorSkills": ["SQL", "REST API", "Git", "Unit Testing"],
+    "seniorSkills": ["System Design", "Microservices", "Kafka", "CI/CD", "Distributed Systems", "Security"]
+  },
+  {
+    "id": "frontend-engineer",
+    "canonicalTitle": "Frontend Engineer",
+    "domain": "Engineering",
+    "aliases": ["fe", "front-end engineer", "ui engineer", "web developer", "react developer", "angular developer", "vue developer"],
+    "coreSkills": ["TypeScript", "JavaScript", "React", "HTML", "CSS", "Tailwind CSS", "REST API", "Git"],
+    "juniorSkills": ["HTML", "CSS", "JavaScript", "Git"],
+    "seniorSkills": ["Performance Optimization", "Web Accessibility", "Testing", "CI/CD", "State Management"]
+  },
+  {
+    "id": "fullstack-engineer",
+    "canonicalTitle": "Full-Stack Engineer",
+    "domain": "Engineering",
+    "aliases": ["full stack", "fullstack", "full-stack developer", "mern developer", "product engineer"],
+    "coreSkills": ["TypeScript", "JavaScript", "React", "Node.js", "PostgreSQL", "SQL", "REST API", "Docker", "Git"],
+    "juniorSkills": ["JavaScript", "React", "SQL", "Git"],
+    "seniorSkills": ["System Design", "CI/CD", "Cloud Architecture", "Microservices", "Security"]
+  },
+  {
+    "id": "ml-ai-engineer",
+    "canonicalTitle": "Machine Learning & AI Engineer",
+    "domain": "AI & ML",
+    "aliases": ["ml", "mle", "ai", "ai engineer", "llm engineer", "genai engineer", "nlp engineer", "deep learning engineer", "computer vision engineer", "research engineer", "research scientist"],
+    "coreSkills": ["Python", "Machine Learning", "Deep Learning", "PyTorch", "SQL", "Docker", "Git", "Linux"],
+    "juniorSkills": ["Python", "Machine Learning", "Statistics", "Git"],
+    "seniorSkills": ["MLOps", "Kubernetes", "Distributed Systems", "Model Evaluation", "AWS", "System Design"]
+  },
+  {
+    "id": "data-scientist",
+    "canonicalTitle": "Data Scientist",
+    "domain": "Data",
+    "aliases": ["ds", "applied scientist", "quantitative analyst", "decision scientist", "statistical modeler"],
+    "coreSkills": ["Python", "SQL", "Statistics", "Machine Learning", "Pandas", "Data Visualization", "Communication"],
+    "juniorSkills": ["Python", "SQL", "Statistics", "Excel"],
+    "seniorSkills": ["Experiment Design", "Causal Inference", "Deep Learning", "MLOps", "Stakeholder Management"]
+  },
+  {
+    "id": "data-engineer",
+    "canonicalTitle": "Data Engineer",
+    "domain": "Data",
+    "aliases": ["de", "analytics engineer", "etl developer", "big data engineer", "pipeline engineer", "data platform engineer"],
+    "coreSkills": ["SQL", "Python", "ETL Pipelines", "PostgreSQL", "Apache Spark", "Docker", "AWS", "Git"],
+    "juniorSkills": ["SQL", "Python", "ETL Pipelines", "Git"],
+    "seniorSkills": ["Kafka", "Data Modeling", "Airflow", "Kubernetes", "Distributed Systems", "CI/CD"]
+  },
+  {
+    "id": "data-analyst",
+    "canonicalTitle": "Data & Business Intelligence Analyst",
+    "domain": "Data",
+    "aliases": ["da", "business intelligence", "bi analyst", "reporting analyst", "product analyst", "marketing analyst"],
+    "coreSkills": ["SQL", "Excel", "Power BI", "Tableau", "Python", "Statistics", "Data Visualization", "Communication"],
+    "juniorSkills": ["SQL", "Excel", "Data Visualization", "Communication"],
+    "seniorSkills": ["Data Modeling", "ETL Pipelines", "Experiment Design", "Stakeholder Management"]
+  },
+  {
+    "id": "devops-sre",
+    "canonicalTitle": "DevOps & Site Reliability Engineer",
+    "domain": "Infrastructure",
+    "aliases": ["sre", "devops", "cloud engineer", "platform engineer", "infrastructure engineer", "release engineer", "kubernetes engineer"],
+    "coreSkills": ["Linux", "Docker", "Kubernetes", "AWS", "Terraform", "CI/CD", "Python", "Git", "Networking"],
+    "juniorSkills": ["Linux", "Docker", "Git", "CI/CD"],
+    "seniorSkills": ["Observability", "Incident Management", "Security", "Distributed Systems", "System Design"]
+  },
+  {
+    "id": "security-engineer",
+    "canonicalTitle": "Cybersecurity & Application Security Engineer",
+    "domain": "Security",
+    "aliases": ["appsec", "infosec", "cybersecurity", "security analyst", "soc analyst", "penetration tester", "cloud security"],
+    "coreSkills": ["Security", "Networking", "Linux", "Python", "OWASP", "IAM", "Threat Modeling", "Incident Response"],
+    "juniorSkills": ["Networking", "Linux", "Security", "SIEM"],
+    "seniorSkills": ["Cloud Security", "Zero Trust", "Cryptography", "Security Architecture", "Compliance"]
+  },
+  {
+    "id": "qa-sdet",
+    "canonicalTitle": "QA Automation Engineer & SDET",
+    "domain": "Quality",
+    "aliases": ["qa", "sdet", "test engineer", "automation engineer", "quality assurance", "test automation"],
+    "coreSkills": ["Test Automation", "Java", "Python", "Selenium", "Playwright", "REST API", "SQL", "Git", "CI/CD"],
+    "juniorSkills": ["Manual Testing", "SQL", "REST API", "Git"],
+    "seniorSkills": ["Performance Testing", "Test Strategy", "Docker", "Security Testing", "Observability"]
+  },
+  {
+    "id": "mobile-engineer",
+    "canonicalTitle": "Mobile Application Engineer",
+    "domain": "Mobile",
+    "aliases": ["android developer", "ios developer", "flutter developer", "react native developer", "mobile developer"],
+    "coreSkills": ["Kotlin", "Swift", "React Native", "Flutter", "REST API", "Git", "SQLite", "Mobile UI"],
+    "juniorSkills": ["Git", "REST API", "Mobile UI", "Unit Testing"],
+    "seniorSkills": ["Performance Optimization", "CI/CD", "Offline Storage", "Security", "System Design"]
+  },
+  {
+    "id": "embedded-systems",
+    "canonicalTitle": "Embedded & Firmware Engineer",
+    "domain": "Systems",
+    "aliases": ["embedded", "firmware", "iot engineer", "robotics engineer", "rtos", "c++ engineer", "kernel engineer"],
+    "coreSkills": ["C", "C++", "Linux", "RTOS", "Embedded Systems", "Debugging", "Git", "Networking"],
+    "juniorSkills": ["C", "C++", "Linux", "Git"],
+    "seniorSkills": ["Device Drivers", "Hardware Interfaces", "Real-Time Systems", "Performance Optimization", "Security"]
+  },
+  {
+    "id": "database-admin",
+    "canonicalTitle": "Database Administrator & Reliability Engineer",
+    "domain": "Data",
+    "aliases": ["dba", "database engineer", "sql developer", "postgres dba", "oracle dba"],
+    "coreSkills": ["SQL", "PostgreSQL", "Database Tuning", "Backup & Recovery", "Linux", "Security", "Data Modeling"],
+    "juniorSkills": ["SQL", "PostgreSQL", "Data Modeling"],
+    "seniorSkills": ["High Availability", "Replication", "Query Optimization", "Disaster Recovery", "Observability"]
+  },
+  {
+    "id": "erp-enterprise",
+    "canonicalTitle": "Enterprise ERP & CRM Consultant",
+    "domain": "Enterprise",
+    "aliases": ["sap", "sap abap", "salesforce developer", "servicenow", "workday", "oracle erp", "erp consultant"],
+    "coreSkills": ["SQL", "REST API", "Business Process Modeling", "Data Migration", "Testing", "Communication", "Documentation"],
+    "juniorSkills": ["SQL", "Documentation", "Testing", "Communication"],
+    "seniorSkills": ["Solution Architecture", "System Integration", "Security", "Stakeholder Management"]
+  },
+  {
+    "id": "product-manager",
+    "canonicalTitle": "Product Manager",
+    "domain": "Product",
+    "aliases": ["pm", "tpm", "technical product manager", "product owner", "associate product manager"],
+    "coreSkills": ["Product Strategy", "Roadmapping", "SQL", "Analytics", "User Research", "Agile", "Communication"],
+    "juniorSkills": ["Agile", "User Research", "Analytics", "Communication"],
+    "seniorSkills": ["Stakeholder Management", "Experiment Design", "Go-To-Market", "Pricing & Metrics"]
+  },
+  {
+    "id": "ui-ux-designer",
+    "canonicalTitle": "UI/UX & Product Designer",
+    "domain": "Design",
+    "aliases": ["ux", "ui", "product designer", "interaction designer", "ux researcher", "design systems"],
+    "coreSkills": ["Figma", "Wireframing", "Prototyping", "User Research", "Design Systems", "Web Accessibility", "Communication"],
+    "juniorSkills": ["Figma", "Wireframing", "Prototyping"],
+    "seniorSkills": ["Design Systems", "Usability Testing", "Product Strategy", "Stakeholder Management"]
+  },
+  {
+    "id": "business-analyst",
+    "canonicalTitle": "Business & Systems Analyst",
+    "domain": "Business",
+    "aliases": ["ba", "systems analyst", "functional consultant", "operations analyst", "requirements analyst"],
+    "coreSkills": ["Requirements Gathering", "SQL", "Excel", "Process Mapping", "Agile", "Documentation", "Communication"],
+    "juniorSkills": ["Excel", "Documentation", "Communication", "SQL"],
+    "seniorSkills": ["Stakeholder Management", "Solution Design", "Data Modeling", "Change Management"]
+  },
+  {
+    "id": "network-engineer",
+    "canonicalTitle": "Network & Systems Infrastructure Engineer",
+    "domain": "Infrastructure",
+    "aliases": ["network admin", "noc engineer", "sysadmin", "systems administrator", "it infrastructure"],
+    "coreSkills": ["Networking", "TCP/IP", "Linux", "Firewalls", "DNS", "Cloud Networking", "Troubleshooting"],
+    "juniorSkills": ["Networking", "Linux", "Troubleshooting"],
+    "seniorSkills": ["Network Security", "Automation", "High Availability", "Observability"]
+  },
+  {
+    "id": "blockchain-web3",
+    "canonicalTitle": "Blockchain & Smart Contract Engineer",
+    "domain": "Engineering",
+    "aliases": ["web3", "solidity developer", "smart contract", "protocol engineer", "defi engineer"],
+    "coreSkills": ["Solidity", "TypeScript", "Cryptography", "Security", "Unit Testing", "Git", "Distributed Systems"],
+    "juniorSkills": ["Solidity", "TypeScript", "Git", "Unit Testing"],
+    "seniorSkills": ["Smart Contract Auditing", "Gas Optimization", "Protocol Architecture", "Formal Verification"]
+  },
+  {
+    "id": "game-graphics",
+    "canonicalTitle": "Game & Graphics Engineer",
+    "domain": "Engineering",
+    "aliases": ["game developer", "unity developer", "unreal developer", "graphics engineer", "shader engineer", "3d developer"],
+    "coreSkills": ["C++", "C#", "Linear Algebra", "3D Graphics", "Shaders", "Performance Optimization", "Git"],
+    "juniorSkills": ["C++", "C#", "Git", "Debugging"],
+    "seniorSkills": ["Rendering Pipelines", "Memory Optimization", "Multithreading", "Engine Architecture"]
+  },
+  {
+    "id": "it-support-ops",
+    "canonicalTitle": "IT Operations & Technical Support Engineer",
+    "domain": "Operations",
+    "aliases": ["support engineer", "application support", "production support", "helpdesk", "it analyst", "technical support"],
+    "coreSkills": ["Linux", "SQL", "Troubleshooting", "Networking", "Incident Management", "Documentation", "Communication"],
+    "juniorSkills": ["Troubleshooting", "Documentation", "Communication", "SQL"],
+    "seniorSkills": ["Scripting", "Observability", "Root Cause Analysis", "Automation"]
+  }
+]

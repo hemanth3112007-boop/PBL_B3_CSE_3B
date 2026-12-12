@@ -289,6 +289,8 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
     ? Math.round((qualityItems.filter((q) => q.ok).length / qualityItems.length) * 100)
     : 0;
 
+  const hasJdSkills = result ? result.matchedSkills.length + result.missingSkills.length > 0 : false;
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Page Header */}
@@ -525,29 +527,33 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
               <div className="flex items-baseline gap-3 mt-2">
                 <span
                   className={`text-4xl font-bold ${
-                    result.matchPercentage >= 80
+                    !hasJdSkills
+                      ? 'text-amber-400'
+                      : result.matchPercentage >= 80
                       ? 'text-emerald-400'
                       : result.matchPercentage >= 50
                       ? 'text-amber-400'
                       : 'text-red-400'
                   }`}
                 >
-                  {result.matchPercentage}%
+                  {hasJdSkills ? `${result.matchPercentage}%` : 'N/A'}
                 </span>
                 <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-neutral-300">
-                  {result.matchLevel}
+                  {hasJdSkills ? result.matchLevel : 'NO_JD_SKILLS'}
                 </span>
               </div>
               <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden mt-3">
                 <div
                   className={`h-full transition-all duration-500 ${
-                    result.matchPercentage >= 80
+                    !hasJdSkills
+                      ? 'bg-amber-400/50'
+                      : result.matchPercentage >= 80
                       ? 'bg-emerald-400'
                       : result.matchPercentage >= 50
                       ? 'bg-amber-400'
                       : 'bg-red-400'
                   }`}
-                  style={{ width: `${Math.min(100, result.matchPercentage)}%` }}
+                  style={{ width: `${hasJdSkills ? Math.min(100, result.matchPercentage) : 0}%` }}
                 />
               </div>
             </div>
@@ -612,7 +618,11 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                   <XCircle className="w-4 h-4" />
                   <span>Missing / Gap Skills ({result.missingSkills.length})</span>
                 </h3>
-                {result.missingSkills.length > 0 ? (
+                {!hasJdSkills ? (
+                  <p className="text-xs text-amber-300">
+                    No concrete skills were detected in the Job Description box. Paste the actual requirements/qualifications bullets (e.g. Python, Rust, Docker, Kubernetes, PostgreSQL) or upload a JD PDF/DOCX to score gaps.
+                  </p>
+                ) : result.missingSkills.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {result.missingSkills.map((skill) => (
                       <span

@@ -190,17 +190,22 @@ public class SkillController {
                 .filter(s -> !resumeSet.contains(s.toLowerCase()))
                 .collect(Collectors.toList());
 
+        boolean hasJobDescriptionText = jobDescription != null && !jobDescription.isBlank();
+
         double matchPct = requiredSkills.isEmpty()
-                ? (extractedSkills.isEmpty() ? 0.0 : 100.0)
+                ? 0.0
                 : Math.round((matched.size() * 100.0 / requiredSkills.size()) * 10.0) / 10.0;
 
         String level = requiredSkills.isEmpty()
-                ? (extractedSkills.size() >= 5 ? "STRONG_PROFILE" : "NEEDS_ENRICHMENT")
+                ? (hasJobDescriptionText ? "NO_JD_SKILLS_DETECTED" : "NO_JD_PROVIDED")
                 : (matchPct >= 80 ? "HIGH_MATCH" : matchPct >= 50 ? "MODERATE_MATCH" : "CRITICAL_GAP");
 
         String summary = requiredSkills.isEmpty()
-                ? String.format("Extracted %d verified skills across %d words from '%s'. Add a target Job Description to run ATS skill-gap matching.",
-                        extractedSkills.size(), wordCount, fileName)
+                ? (hasJobDescriptionText
+                        ? String.format("Extracted %d skills from '%s', but no specific technical or domain skills were detected in the Job Description text. Paste the full requirements/qualifications section (languages, frameworks, tools) to compute an ATS match.",
+                                extractedSkills.size(), fileName)
+                        : String.format("Extracted %d verified skills across %d words from '%s'. Add a target Job Description to run ATS skill-gap matching.",
+                                extractedSkills.size(), wordCount, fileName))
                 : String.format("Resume '%s' matches %.1f%% (%d/%d) of target job requirements. Matched: %s. Missing: %s.",
                         fileName, matchPct, matched.size(), requiredSkills.size(),
                         matched.isEmpty() ? "none" : String.join(", ", matched),

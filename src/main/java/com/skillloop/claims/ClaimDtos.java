@@ -136,7 +136,12 @@ public class ClaimDtos {
             LocalDateTime extractedAt,
             boolean correctedByEmployee,
             boolean citedInCompletedAssignment,
-            List<EvidenceView> evidences
+            List<EvidenceView> evidences,
+            ClaimEnums.VerificationDepth verificationDepth,
+            ClaimEnums.FreshnessBand freshnessBand,
+            LocalDateTime lastVerifiedAt,
+            long daysSinceVerified,
+            String lastArtifactSummary
     ) {}
 
     public record EvidenceView(

@@ -281,8 +281,27 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
                     <span className="rounded bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
                       {c.verificationStatus}
                     </span>
+                    {c.verificationDepth && (
+                      <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-slate-300">
+                        {c.verificationDepth}
+                      </span>
+                    )}
+                    {c.freshnessBand && (
+                      <span className={`rounded px-2 py-0.5 text-[11px] font-mono font-semibold ${
+                        c.freshnessBand === 'HOT'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : c.freshnessBand === 'COOLING'
+                          ? 'bg-amber-500/15 text-amber-300'
+                          : 'bg-rose-500/15 text-rose-300'
+                      }`}>
+                        {c.freshnessBand} ({c.daysSinceVerified ?? 0}d)
+                      </span>
+                    )}
                   </div>
                   {c.evidenceQuote && <p className="mt-1 text-xs text-slate-400">{c.evidenceQuote}</p>}
+                  {c.lastArtifactSummary && c.lastArtifactSummary !== c.evidenceQuote && (
+                    <p className="mt-0.5 text-[11px] text-emerald-300">Last verified artifact: {c.lastArtifactSummary}</p>
+                  )}
                   {c.modelName && (
                     <p className="mt-1 text-[11px] text-slate-500">
                       Extracted by {c.modelName} ({c.promptVersion})

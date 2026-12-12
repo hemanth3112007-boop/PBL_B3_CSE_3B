@@ -423,6 +423,8 @@ export type ClaimVerificationStatus =
   | 'APPEALED';
 export type ContactProvenance = 'CLAIMANT_SUPPLIED' | 'ISSUER_DOMAIN_VERIFIED' | 'INSTITUTE_REGISTRY';
 export type EvidenceType = 'CERTIFICATE' | 'ASSESSMENT' | 'WORK_SAMPLE' | 'PROJECT_DELIVERABLE' | 'RESUME_QUOTE' | 'OTHER';
+export type VerificationDepth = 'SELF_CLAIMED' | 'PEER_REVIEWED' | 'TRAINING_VERIFIED' | 'PROJECT_DELIVERED';
+export type FreshnessBand = 'HOT' | 'COOLING' | 'DORMANT';
 
 export interface EvidenceView {
   id: number;
@@ -451,6 +453,11 @@ export interface SkillClaimView {
   correctedByEmployee: boolean;
   citedInCompletedAssignment: boolean;
   evidences: EvidenceView[];
+  verificationDepth?: VerificationDepth;
+  freshnessBand?: FreshnessBand;
+  lastVerifiedAt?: string;
+  daysSinceVerified?: number;
+  lastArtifactSummary?: string;
 }
 
 export interface VerificationStatusHistoryItem {
@@ -545,6 +552,9 @@ export interface RequirementEvidence {
   verificationStatus: ClaimVerificationStatus;
   source: ClaimSource;
   evidenceQuote: string;
+  verificationDepth?: VerificationDepth;
+  freshnessBand?: FreshnessBand;
+  daysSinceVerified?: number;
 }
 
 export interface CandidateComparisonRow {
@@ -633,6 +643,14 @@ export interface ActiveAllocationSlot {
   daysRemaining?: number;
 }
 
+export interface SkillFreshnessBadge {
+  skillName: string;
+  verificationDepth: VerificationDepth;
+  freshnessBand: FreshnessBand;
+  daysSinceVerified: number;
+  lastArtifactSummary?: string;
+}
+
 export interface BenchEmployeeRow {
   employeeId: number;
   employeeName: string;
@@ -648,7 +666,9 @@ export interface BenchEmployeeRow {
   nextRollOffDate?: string;
   daysUntilRollOff?: number;
   activeTrainingCount: number;
+  dormantSkillsCount: number;
   employerVisibleSkills: string[];
+  skillFreshness: SkillFreshnessBadge[];
   activeAllocations: ActiveAllocationSlot[];
 }
 
@@ -678,6 +698,7 @@ export interface BenchOverviewView {
   activeSoftLocksCount: number;
   expiredSoftLocksCount: number;
   totalHoldDragDays: number;
+  totalDormantSkillsCount: number;
   frictionBreakdown: Record<string, number>;
   roster: BenchEmployeeRow[];
   softLocks: SoftLockView[];

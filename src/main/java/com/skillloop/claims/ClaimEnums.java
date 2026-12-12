@@ -48,4 +48,17 @@ public class ClaimEnums {
         RESUME_QUOTE,
         OTHER
     }
+
+    public enum VerificationDepth {
+        SELF_CLAIMED,
+        PEER_REVIEWED,
+        TRAINING_VERIFIED,
+        PROJECT_DELIVERED
+    }
+
+    public enum FreshnessBand {
+        HOT,
+        COOLING,
+        DORMANT
+    }
 }

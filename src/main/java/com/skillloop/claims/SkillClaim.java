@@ -6,6 +6,7 @@ import com.skillloop.skills.SkillEnums;
 import com.skillloop.training.Trainee;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "skill_claims")
@@ -61,6 +62,16 @@ public class SkillClaim {
 
     private LocalDateTime withdrawnAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_depth", nullable = false, length = 30)
+    private ClaimEnums.VerificationDepth verificationDepth = ClaimEnums.VerificationDepth.SELF_CLAIMED;
+
+    @Column(name = "last_verified_at")
+    private LocalDateTime lastVerifiedAt;
+
+    @Column(name = "last_artifact_summary", length = 400)
+    private String lastArtifactSummary;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -112,4 +123,41 @@ public class SkillClaim {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public ClaimEnums.VerificationDepth getVerificationDepth() { return verificationDepth; }
+    public void setVerificationDepth(ClaimEnums.VerificationDepth verificationDepth) { this.verificationDepth = verificationDepth; }
+    public LocalDateTime getLastVerifiedAt() { return lastVerifiedAt; }
+    public void setLastVerifiedAt(LocalDateTime lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }
+    public String getLastArtifactSummary() { return lastArtifactSummary; }
+    public void setLastArtifactSummary(String lastArtifactSummary) { this.lastArtifactSummary = lastArtifactSummary; }
+
+    public ClaimEnums.VerificationDepth resolveEffectiveDepth() {
+        if (verificationDepth != null && verificationDepth != ClaimEnums.VerificationDepth.SELF_CLAIMED) {
+            return verificationDepth;
+        }
+        if (source == ClaimEnums.ClaimSource.PROJECT_OUTCOME) {
+            return ClaimEnums.VerificationDepth.PROJECT_DELIVERED;
+        }
+        if (verificationStatus == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
+                || verificationStatus == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED) {
+            return source == ClaimEnums.ClaimSource.COURSE_COMPLETION
+                    ? ClaimEnums.VerificationDepth.TRAINING_VERIFIED
+                    : ClaimEnums.VerificationDepth.PEER_REVIEWED;
+        }
+        return ClaimEnums.VerificationDepth.SELF_CLAIMED;
+    }
+
+    public long computeDaysSinceVerified(LocalDateTime now) {
+        LocalDateTime anchor = lastVerifiedAt != null
+                ? lastVerifiedAt
+                : (updatedAt != null ? updatedAt : createdAt);
+        if (anchor == null || now == null) return 0;
+        return Math.max(0, ChronoUnit.DAYS.between(anchor, now));
+    }
+
+    public ClaimEnums.FreshnessBand computeFreshnessBand(LocalDateTime now) {
+        long days = computeDaysSinceVerified(now);
+        if (days <= 90) return ClaimEnums.FreshnessBand.HOT;
+        if (days <= 270) return ClaimEnums.FreshnessBand.COOLING;
+        return ClaimEnums.FreshnessBand.DORMANT;
+    }
 }

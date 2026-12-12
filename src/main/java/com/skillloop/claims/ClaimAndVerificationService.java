@@ -123,6 +123,8 @@ public class ClaimAndVerificationService {
         if (substantiveChange && (claim.getVerificationStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
                 || claim.getVerificationStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED)) {
             claim.setVerificationStatus(ClaimEnums.VerificationStatus.UNVERIFIED);
+            claim.setVerificationDepth(ClaimEnums.VerificationDepth.SELF_CLAIMED);
+            claim.setLastVerifiedAt(null);
         }
         if (req.getVisibility() != null) {
             if ((req.getVisibility() == ClaimEnums.VisibilityState.WITHDRAWN || req.getVisibility() == ClaimEnums.VisibilityState.PRIVATE)
@@ -162,6 +164,8 @@ public class ClaimAndVerificationService {
         if (substantiveChange && (claim.getVerificationStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
                 || claim.getVerificationStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED)) {
             claim.setVerificationStatus(ClaimEnums.VerificationStatus.UNVERIFIED);
+            claim.setVerificationDepth(ClaimEnums.VerificationDepth.SELF_CLAIMED);
+            claim.setLastVerifiedAt(null);
         }
         if (req.getVisibility() != null) {
             if ((req.getVisibility() == ClaimEnums.VisibilityState.WITHDRAWN || req.getVisibility() == ClaimEnums.VisibilityState.PRIVATE)
@@ -424,6 +428,18 @@ public class ClaimAndVerificationService {
         if (vr.getSubjectType() == ClaimEnums.SubjectType.SKILL_CLAIM) {
             skillClaimRepository.findById(vr.getSubjectId()).ifPresent(claim -> {
                 claim.setVerificationStatus(req.getNewStatus());
+                if (req.getNewStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
+                        || req.getNewStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED) {
+                    claim.setLastVerifiedAt(LocalDateTime.now());
+                    if (claim.getVerificationDepth() == null
+                            || claim.getVerificationDepth() == ClaimEnums.VerificationDepth.SELF_CLAIMED) {
+                        claim.setVerificationDepth(ClaimEnums.VerificationDepth.PEER_REVIEWED);
+                    }
+                    String note = (req.getReviewerNotes() != null && !req.getReviewerNotes().isBlank())
+                            ? req.getReviewerNotes().trim()
+                            : "Verified via " + vr.getIssuerName();
+                    claim.setLastArtifactSummary(note.length() > 400 ? note.substring(0, 400) : note);
+                }
                 claim.setUpdatedAt(LocalDateTime.now());
                 skillClaimRepository.save(claim);
             });
@@ -522,6 +538,7 @@ public class ClaimAndVerificationService {
                 .filter(ev -> !employerVisibleOnly || ev.getVisibility() == ClaimEnums.VisibilityState.EMPLOYER_VISIBLE)
                 .map(this::toEvidenceView)
                 .toList();
+        LocalDateTime now = LocalDateTime.now();
         return new ClaimDtos.SkillClaimView(
                 claim.getId(),
                 claim.getSkill().getId(),
@@ -538,7 +555,12 @@ public class ClaimAndVerificationService {
                 claim.getExtractedAt(),
                 claim.isCorrectedByEmployee(),
                 claim.isCitedInCompletedAssignment(),
-                evidences
+                evidences,
+                claim.resolveEffectiveDepth(),
+                claim.computeFreshnessBand(now),
+                claim.getLastVerifiedAt(),
+                claim.computeDaysSinceVerified(now),
+                claim.getLastArtifactSummary()
         );
     }
 

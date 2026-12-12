@@ -628,10 +628,14 @@ export const BenchService = {
       method: 'POST',
     });
   },
-  releaseAllocation(assignmentId: number, reason?: string): Promise<AssignmentView> {
+  releaseAllocation(
+    assignmentId: number,
+    payload?: string | { reason?: string; deliveredSkills?: string[]; deliverableSummary?: string; artifactUrl?: string }
+  ): Promise<AssignmentView> {
+    const body = typeof payload === 'string' ? { reason: payload } : (payload || {});
     return apiRequest<AssignmentView>(`/staffing/bench/allocations/${assignmentId}/release`, {
       method: 'POST',
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify(body),
     });
   },
   sweepExpiredSoftLocks(): Promise<{ sweptCount: number; sweptAt: string }> {

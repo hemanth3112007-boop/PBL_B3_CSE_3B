@@ -38,6 +38,11 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
   const [softLockDays, setSoftLockDays] = useState<number>(14);
   const [softLockReason, setSoftLockReason] = useState<string>('Pending client SOW confirmation');
 
+  const [rollOffSlot, setRollOffSlot] = useState<{ assignmentId: number; employeeName: string; projectName: string; roleTitle: string } | null>(null);
+  const [rollOffSkills, setRollOffSkills] = useState<string>('');
+  const [rollOffSummary, setRollOffSummary] = useState<string>('');
+  const [rollOffUrl, setRollOffUrl] = useState<string>('');
+
   const [projName, setProjName] = useState('');
   const [projDesc, setProjDesc] = useState('');
   const [projStartDate, setProjStartDate] = useState('');
@@ -181,10 +186,34 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
 
   const handleReleaseAllocation = async (assignmentId: number) => {
     try {
-      await BenchService.releaseAllocation(assignmentId, 'Released by manager via Bench Ledger');
+      await BenchService.releaseAllocation(assignmentId, { reason: 'Released by manager via Bench Ledger' });
       onShowToast?.('Allocation released - capacity restored to bench');
       loadAll();
     } catch (err: any) { onShowToast?.(err?.message || 'Release failed'); }
+  };
+
+  const handleConfirmRollOffCapture = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rollOffSlot) return;
+    const deliveredSkills = rollOffSkills.split(',').map((s) => s.trim()).filter(Boolean);
+    try {
+      await BenchService.releaseAllocation(rollOffSlot.assignmentId, {
+        reason: 'Completed project roll-off with capability capture',
+        deliveredSkills,
+        deliverableSummary: rollOffSummary.trim() || undefined,
+        artifactUrl: rollOffUrl.trim() || undefined,
+      });
+      setRollOffSlot(null);
+      setRollOffSkills('');
+      setRollOffSummary('');
+      setRollOffUrl('');
+      onShowToast?.(
+        deliveredSkills.length > 0
+          ? `Rolled off & refreshed ${deliveredSkills.length} skill(s) to PROJECT_DELIVERED (HOT)`
+          : 'Allocation rolled off - capacity restored'
+      );
+      loadAll();
+    } catch (err: any) { onShowToast?.(err?.message || 'Roll-off capture failed'); }
   };
 
   const handleSweepExpired = async () => {
@@ -254,7 +283,9 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
             <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
               <div className="text-[11px] font-mono uppercase text-slate-400">Hold-Drag Days</div>
               <div className="mt-1 text-2xl font-bold text-rose-400">{benchOverview.totalHoldDragDays}d</div>
-              <div className="text-[10px] text-slate-400">{benchOverview.expiredSoftLocksCount} expired holds</div>
+              <div className="text-[10px] text-slate-400">
+                {benchOverview.expiredSoftLocksCount} expired | {benchOverview.totalDormantSkillsCount} dormant skills
+              </div>
             </div>
           </div>
 
@@ -303,6 +334,39 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
               </div>
               <input value={softLockReason} onChange={(e) => setSoftLockReason(e.target.value)} placeholder="Reason for soft-hold"
                 className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" required />
+            </form>
+          )}
+
+          {rollOffSlot && (
+            <form onSubmit={handleConfirmRollOffCapture} className="rounded-2xl border border-emerald-500/40 bg-slate-900/85 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-semibold text-emerald-300">
+                  3-Minute Roll-Off Capability Capture: {rollOffSlot.employeeName} ({rollOffSlot.projectName} - {rollOffSlot.roleTitle})
+                </div>
+                <button type="button" onClick={() => setRollOffSlot(null)} className="text-xs text-slate-400 hover:text-white">Cancel</button>
+              </div>
+              <p className="text-xs text-slate-400">
+                Record up to 5 skills actually delivered on this project. Each skill is immediately refreshed to PROJECT_DELIVERED (HOT) with an inspectable artifact.
+              </p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <input value={rollOffSkills} onChange={(e) => setRollOffSkills(e.target.value)}
+                  placeholder="Delivered skills (e.g. PostgreSQL, Spring Boot, Docker)"
+                  className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" />
+                <input value={rollOffSummary} onChange={(e) => setRollOffSummary(e.target.value)}
+                  placeholder="Deliverable summary (PR, module, ADR, or milestone)"
+                  className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" />
+                <input value={rollOffUrl} onChange={(e) => setRollOffUrl(e.target.value)}
+                  placeholder="Optional artifact link (https://github.com/...)"
+                  className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400">
+                  Confirm Roll-Off & Refresh Half-Life
+                </button>
+                <button type="button" onClick={() => setRollOffSlot(null)} className="rounded-lg bg-white/10 px-4 py-2 text-xs text-slate-300">
+                  Cancel
+                </button>
+              </div>
             </form>
           )}
 
@@ -365,8 +429,17 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                       {emp.daysOnBench > 0 && ` | ${emp.daysOnBench}d since last roll-off`}
                     </div>
                     <div className="flex flex-wrap gap-1">
-                      {emp.employerVisibleSkills.slice(0, 6).map((s) => (
-                        <span key={s} className="rounded bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-slate-300">{s}</span>
+                      {(emp.skillFreshness || []).slice(0, 6).map((sf) => (
+                        <span key={sf.skillName} title={`${sf.verificationDepth} | ${sf.daysSinceVerified}d old`}
+                          className={`rounded border px-2 py-0.5 text-[10px] font-mono ${
+                            sf.freshnessBand === 'HOT'
+                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                              : sf.freshnessBand === 'COOLING'
+                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                              : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                          }`}>
+                          {sf.skillName} [{sf.freshnessBand}]
+                        </span>
                       ))}
                     </div>
                   </div>
@@ -385,9 +458,23 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                               <button type="button" onClick={() => handleConvertSoftLock(slot.assignmentId)}
                                 className="rounded bg-emerald-500 px-2 py-0.5 text-[11px] font-semibold text-slate-950">Confirm Assigned</button>
                             )}
-                            <button type="button" onClick={() => handleReleaseAllocation(slot.assignmentId)}
+                            <button type="button" onClick={() => {
+                              if (slot.softLock) {
+                                handleReleaseAllocation(slot.assignmentId);
+                              } else {
+                                setRollOffSlot({
+                                  assignmentId: slot.assignmentId,
+                                  employeeName: emp.employeeName,
+                                  projectName: slot.projectName,
+                                  roleTitle: slot.roleTitle,
+                                });
+                                setRollOffSkills(emp.employerVisibleSkills.slice(0, 3).join(', '));
+                                setRollOffSummary('');
+                                setRollOffUrl('');
+                              }
+                            }}
                               className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] text-rose-300">
-                              <Unlock className="h-3 w-3" /> {slot.softLock ? 'Release Hold' : 'Roll Off'}
+                              <Unlock className="h-3 w-3" /> {slot.softLock ? 'Release Hold' : 'Roll Off & Capture'}
                             </button>
                           </div>
                         </div>
@@ -514,7 +601,11 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                     <div className="grid grid-cols-1 gap-2 text-xs md:grid-cols-3">
                       <div>
                         <div className="font-medium text-emerald-300">Matched ({c.matchedRequirements.length})</div>
-                        {c.matchedRequirements.map((m) => <div key={m.skillName} className="text-slate-300">- {m.skillName} ({m.verificationStatus})</div>)}
+                        {c.matchedRequirements.map((m) => (
+                          <div key={m.skillName} className="text-slate-300">
+                            - {m.skillName} ({m.verificationDepth || m.verificationStatus}{m.freshnessBand ? ` | ${m.freshnessBand}` : ''})
+                          </div>
+                        ))}
                       </div>
                       <div>
                         <div className="font-medium text-rose-300">Missing ({c.missingRequirements.length})</div>
@@ -528,7 +619,11 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
                       </div>
                       <div>
                         <div className="font-medium text-amber-300">Uncertain ({c.uncertainRequirements.length})</div>
-                        {c.uncertainRequirements.map((u) => <div key={u.skillName} className="text-slate-300">- {u.skillName} ({u.verificationStatus})</div>)}
+                        {c.uncertainRequirements.map((u) => (
+                          <div key={u.skillName} className="text-slate-300">
+                            - {u.skillName} ({u.freshnessBand === 'DORMANT' ? `DORMANT ${u.daysSinceVerified}d` : u.verificationStatus})
+                          </div>
+                        ))}
                       </div>
                     </div>
                     <div className="pt-2 flex flex-wrap items-center gap-2">

@@ -98,6 +98,12 @@ public class TraineeController {
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank()) continue;
                 row++;
+                if (row == 1 && line.startsWith("\uFEFF")) {
+                    line = line.substring(1);
+                }
+                if (requests.size() >= 500) {
+                    throw new IllegalArgumentException("CSV import is limited to 500 trainees per upload");
+                }
                 List<String> cols = parseCsvRow(line);
                 if (row == 1 && cols.get(0).equalsIgnoreCase("firstName")) {
                     continue;
@@ -107,6 +113,9 @@ public class TraineeController {
                 }
                 if (cols.get(0).isBlank() || cols.get(1).isBlank() || cols.get(2).isBlank() || cols.get(3).isBlank()) {
                     throw new IllegalArgumentException("Row " + row + " is missing a required name, email, or phone");
+                }
+                if (!cols.get(2).matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                    throw new IllegalArgumentException("Row " + row + " has an invalid email address: " + cols.get(2));
                 }
 
                 TrainingDtos.CreateTraineeRequest req = new TrainingDtos.CreateTraineeRequest();

@@ -3,6 +3,7 @@ package com.skillloop.skills;
 import com.skillloop.auth.User;
 import com.skillloop.common.ApiResponse;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
@@ -10,6 +11,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/learning-progress/me")
+@PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN', 'INSTITUTE_STAFF')")
 public class LearningProgressController {
     private final LearningProgressRepository repository;
 

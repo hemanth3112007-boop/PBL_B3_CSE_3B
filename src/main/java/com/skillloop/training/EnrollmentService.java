@@ -97,6 +97,9 @@ public class EnrollmentService {
         if (enrollment.isCertificationIssued() && (req.getAttendancePercentage() != null || req.getAssessmentScore() != null)) {
             throw new IllegalStateException("Cannot modify attendance or assessment score for a certified enrollment. Revoke the certificate first.");
         }
+        if (enrollment.isCertificationIssued() && req.getStatus() == Enrollment.EnrollmentStatus.DROPPED_OUT) {
+            throw new IllegalStateException("Cannot mark a certified enrollment as DROPPED_OUT. Revoke the certificate first.");
+        }
 
         if (req.getStatus() != null) {
             enrollment.setStatus(req.getStatus());

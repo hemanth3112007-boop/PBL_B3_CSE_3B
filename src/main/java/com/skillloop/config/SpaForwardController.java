@@ -18,7 +18,9 @@ public class SpaForwardController {
         "/outcomes-tracker",
         "/analytics-hub",
         "/trainee-hub",
+        "/claims-hub",
         "/admin-hub",
+        "/admin-resume-intel",
         "/employer-hub",
         "/institute-hub"
     })

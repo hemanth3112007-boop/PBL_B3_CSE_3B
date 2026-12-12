@@ -154,7 +154,7 @@ export const WideFooter: React.FC<WideFooterProps> = ({
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
               </svg>
             </div>
-            <span className="font-bold text-sm tracking-tight text-[#F8FAFC]">SkillLoop AI</span>
+            <span className={`font-bold text-sm tracking-tight ${isLightMode ? 'text-slate-900' : 'text-[#F8FAFC]'}`}>SkillLoop AI</span>
           </div>
 
           {/* Social Icons */}

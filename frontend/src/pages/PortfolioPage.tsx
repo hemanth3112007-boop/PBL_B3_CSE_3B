@@ -52,12 +52,17 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
   }, [savedResume]);
 
   const load = async () => {
+    if (!currentUser) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
+    const isTrainee = currentUser.role === 'TRAINEE';
     const results = await Promise.allSettled([
       SkillsService.getMyResume(),
-      TrainingService.getMyEnrollments(),
-      TrainingService.getCertifications(),
+      isTrainee ? TrainingService.getMyEnrollments() : Promise.resolve([] as Enrollment[]),
+      isTrainee ? TrainingService.getCertifications() : Promise.resolve([] as Certification[]),
       EmploymentService.getMyOutcomes(),
     ]);
     if (results[0].status === 'fulfilled') setResume(results[0].value);
@@ -73,7 +78,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [currentUser]);
 
   const displayName = resume?.candidateName || currentUser?.fullName || currentUser?.username || 'Trainee';
   const initials = displayName

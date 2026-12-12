@@ -37,26 +37,33 @@ public class AuthService {
      */
     @Transactional
     public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
+        String cleanUsername = request.getUsername().trim();
+        String cleanEmail = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByUsernameIgnoreCase(cleanUsername)) {
             throw new IllegalArgumentException("Username is already taken");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(cleanEmail)) {
             throw new IllegalArgumentException("Email is already in use");
         }
 
         // Public registration assigns TRAINEE unconditionally
         User user = new User(
-                request.getUsername(),
-                request.getEmail(),
+                cleanUsername,
+                cleanEmail,
                 passwordEncoder.encode(request.getPassword()),
-                request.getFullName(),
+                request.getFullName().trim(),
                 Role.TRAINEE
         );
 
         User saved = userRepository.save(user);
 
-        // Automatically create a fresh blank profile for self-registered users (no district/gender/membership seeded)
-        if (traineeRepository.findByEmail(saved.getEmail()).isEmpty()) {
+        // Link to an unlinked pre-imported trainee with same email, or create a fresh blank profile
+        traineeRepository.findByEmail(saved.getEmail()).ifPresentOrElse(existing -> {
+            if (existing.getUser() == null) {
+                existing.setUser(saved);
+                traineeRepository.save(existing);
+            }
+        }, () -> {
             String fullName = saved.getFullName() != null ? saved.getFullName().trim() : saved.getUsername();
             String[] parts = fullName.split("\\s+", 2);
             String firstName = parts[0];
@@ -66,7 +73,7 @@ public class AuthService {
             trainee.setUser(saved);
             trainee.setDemoData(false);
             traineeRepository.save(trainee);
-        }
+        });
 
         String token = tokenProvider.generateToken(saved);
         return buildAuthResponse(token, saved);
@@ -77,36 +84,45 @@ public class AuthService {
      */
     @Transactional
     public AuthDtos.AuthResponse provisionUserByAdmin(AuthDtos.RegisterRequest request, Role assignedRole) {
-        if (userRepository.existsByUsername(request.getUsername())) {
+        String cleanUsername = request.getUsername().trim();
+        String cleanEmail = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByUsernameIgnoreCase(cleanUsername)) {
             throw new IllegalArgumentException("Username is already taken");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(cleanEmail)) {
             throw new IllegalArgumentException("Email is already in use");
         }
 
         Role role = (assignedRole != null) ? assignedRole : (request.getRole() != null ? request.getRole() : Role.INSTITUTE_STAFF);
 
         User user = new User(
-                request.getUsername(),
-                request.getEmail(),
+                cleanUsername,
+                cleanEmail,
                 passwordEncoder.encode(request.getPassword()),
-                request.getFullName(),
+                request.getFullName().trim(),
                 role
         );
 
         User saved = userRepository.save(user);
 
-        // Automatically create a fresh blank profile for self-registered users (no district/gender/membership seeded)
-        if (traineeRepository.findByEmail(saved.getEmail()).isEmpty()) {
-            String fullName = saved.getFullName() != null ? saved.getFullName().trim() : saved.getUsername();
-            String[] parts = fullName.split("\\s+", 2);
-            String firstName = parts[0];
-            String lastName = parts.length > 1 ? parts[1] : "";
-            String code = "EMP-2026-" + (1000 + saved.getId());
-            Trainee trainee = new Trainee(code, firstName, lastName, saved.getEmail(), "", null, null);
-            trainee.setUser(saved);
-            trainee.setDemoData(false);
-            traineeRepository.save(trainee);
+        // Only create a Trainee record when provisioning a TRAINEE account (avoid polluting trainee counts with staff/admins/employers)
+        if (role == Role.TRAINEE) {
+            traineeRepository.findByEmail(saved.getEmail()).ifPresentOrElse(existing -> {
+                if (existing.getUser() == null) {
+                    existing.setUser(saved);
+                    traineeRepository.save(existing);
+                }
+            }, () -> {
+                String fullName = saved.getFullName() != null ? saved.getFullName().trim() : saved.getUsername();
+                String[] parts = fullName.split("\\s+", 2);
+                String firstName = parts[0];
+                String lastName = parts.length > 1 ? parts[1] : "";
+                String code = "EMP-2026-" + (1000 + saved.getId());
+                Trainee trainee = new Trainee(code, firstName, lastName, saved.getEmail(), "", null, null);
+                trainee.setUser(saved);
+                trainee.setDemoData(false);
+                traineeRepository.save(trainee);
+            });
         }
 
         String token = tokenProvider.generateToken(saved);
@@ -114,8 +130,9 @@ public class AuthService {
     }
 
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest request) {
-        User user = userRepository.findByUsername(request.getUsernameOrEmail())
-                .or(() -> userRepository.findByEmail(request.getUsernameOrEmail()))
+        String identifier = request.getUsernameOrEmail() != null ? request.getUsernameOrEmail().trim() : "";
+        User user = userRepository.findByUsernameIgnoreCase(identifier)
+                .or(() -> userRepository.findByEmailIgnoreCase(identifier))
                 .orElseThrow(() -> new IllegalArgumentException("Invalid username or password"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {

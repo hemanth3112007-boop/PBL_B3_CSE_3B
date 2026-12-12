@@ -114,8 +114,12 @@ public class EmploymentOutcomeController {
         if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
             return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         }
+        if (request == null || request.getStatus() == null) {
+            throw new IllegalArgumentException("Employment status is required");
+        }
         Trainee trainee = traineeRepository.findByUserId(user.getId())
-                .or(() -> traineeRepository.findByEmail(user.getEmail()))
+                .or(() -> traineeRepository.findByEmail(user.getEmail())
+                        .filter(t -> t.getUser() == null || t.getUser().getId().equals(user.getId())))
                 .orElseThrow(() -> new IllegalArgumentException("No linked trainee profile found for user"));
         request.setTraineeId(trainee.getId());
         List<Long> enrolledCourseIds = enrollmentRepository.findByTraineeId(trainee.getId()).stream()

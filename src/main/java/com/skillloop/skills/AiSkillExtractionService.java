@@ -92,8 +92,21 @@ public class AiSkillExtractionService {
         return new ArrayList<>(matched);
     }
 
+    public Optional<String> findCanonicalTaxonomySkill(String skillName) {
+        if (skillName == null || skillName.isBlank()) return Optional.empty();
+        String target = skillName.trim();
+        for (String key : SKILL_TAXONOMY.keySet()) {
+            if (key.equalsIgnoreCase(target)) {
+                return Optional.of(key);
+            }
+        }
+        return Optional.empty();
+    }
+
     public SkillEnums.SkillCategory categorizeSkill(String skillName) {
-        return SKILL_TAXONOMY.getOrDefault(skillName, SkillEnums.SkillCategory.TECHNICAL);
+        return findCanonicalTaxonomySkill(skillName)
+                .map(SKILL_TAXONOMY::get)
+                .orElse(SkillEnums.SkillCategory.TECHNICAL);
     }
 
     public String generateSkillGapExplanation(String courseTitle, String jobTitle, String company,

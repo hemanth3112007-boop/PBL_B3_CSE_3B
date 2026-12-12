@@ -37,8 +37,16 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
   const [issuerName, setIssuerName] = useState('');
   const [issuerEmail, setIssuerEmail] = useState('');
   const [provenance, setProvenance] = useState<ContactProvenance>('CLAIMANT_SUPPLIED');
+  const [verifyConsent, setVerifyConsent] = useState(false);
+  const [verifyVisibility, setVerifyVisibility] = useState<'EMPLOYER_VISIBLE' | 'PRIVATE'>('EMPLOYER_VISIBLE');
 
   const [evidenceTitleByTraining, setEvidenceTitleByTraining] = useState<Record<number, string>>({});
+  const [appealReasonByRequest, setAppealReasonByRequest] = useState<Record<number, string>>({});
+  const [attachClaimId, setAttachClaimId] = useState<number | null>(null);
+  const [evType, setEvType] = useState<'CERTIFICATE' | 'WORK_SAMPLE' | 'PROJECT_DELIVERABLE' | 'ASSESSMENT' | 'OTHER'>('WORK_SAMPLE');
+  const [evTitle, setEvTitle] = useState('');
+  const [evUrl, setEvUrl] = useState('');
+  const [evVisibility, setEvVisibility] = useState<'EMPLOYER_VISIBLE' | 'PRIVATE'>('EMPLOYER_VISIBLE');
 
   const loadAll = async () => {
     setLoading(true);
@@ -53,7 +61,14 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
       setVerifications(v || []);
       setTrainings(t || []);
     } catch (e: any) {
-      setError(e?.message || 'Failed to load claims and assigned trainings');
+      if (e?.status === 404) {
+        setClaims([]);
+        setVerifications([]);
+        setTrainings([]);
+        setError('No employee/trainee profile is linked to this account. Sign in as a trainee to manage personal claims.');
+      } else {
+        setError(e?.message || 'Failed to load claims and assigned trainings');
+      }
     } finally {
       setLoading(false);
     }
@@ -105,6 +120,10 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
   const handleRequestVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!verifyClaimId || !issuerName.trim()) return;
+    if (!verifyConsent) {
+      onShowToast?.('Please confirm explicit consent before submitting a verification request');
+      return;
+    }
     try {
       await ClaimsService.createVerification({
         subjectType: 'SKILL_CLAIM',
@@ -112,12 +131,14 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
         issuerName: issuerName.trim(),
         issuerContactEmail: issuerEmail.trim() || undefined,
         contactProvenance: provenance,
-        consentGiven: true,
-        visibilityChoice: 'EMPLOYER_VISIBLE',
+        consentGiven: verifyConsent,
+        visibilityChoice: verifyVisibility,
       });
       setVerifyClaimId(null);
       setIssuerName('');
       setIssuerEmail('');
+      setVerifyConsent(false);
+      setVerifyVisibility('EMPLOYER_VISIBLE');
       onShowToast?.('Verification request submitted');
       loadAll();
     } catch (err: any) {
@@ -125,11 +146,52 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
     }
   };
 
+  const handleAttachEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!attachClaimId || !evTitle.trim()) return;
+    try {
+      await ClaimsService.addEvidence({
+        skillClaimId: attachClaimId,
+        evidenceType: evType,
+        title: evTitle.trim(),
+        urlOrReference: evUrl.trim() || undefined,
+        visibility: evVisibility,
+      });
+      setAttachClaimId(null);
+      setEvTitle('');
+      setEvUrl('');
+      onShowToast?.('Evidence attached to skill claim');
+      loadAll();
+    } catch (err: any) {
+      onShowToast?.(err?.message || 'Failed to attach evidence');
+    }
+  };
+
+  const handleAppealVerification = async (requestId: number) => {
+    const reason = (appealReasonByRequest[requestId] || '').trim();
+    if (!reason) {
+      onShowToast?.('Enter an appeal reason before submitting');
+      return;
+    }
+    try {
+      await ClaimsService.appealVerification(requestId, reason);
+      setAppealReasonByRequest((prev) => ({ ...prev, [requestId]: '' }));
+      onShowToast?.('Verification appeal recorded');
+      loadAll();
+    } catch (err: any) {
+      onShowToast?.(err?.message || 'Failed to submit appeal');
+    }
+  };
+
   const handleSubmitTrainingEvidence = async (trainingId: number) => {
     const title = evidenceTitleByTraining[trainingId]?.trim();
-    if (!title) return;
+    if (!title) {
+      onShowToast?.('Enter an evidence title or certificate reference first');
+      return;
+    }
     try {
       await StaffingService.submitTrainingEvidence(trainingId, { evidenceTitle: title });
+      setEvidenceTitleByTraining((prev) => ({ ...prev, [trainingId]: '' }));
       onShowToast?.('Training completion evidence submitted for manager review');
       loadAll();
     } catch (err: any) {
@@ -226,6 +288,18 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
                       Extracted by {c.modelName} ({c.promptVersion})
                     </p>
                   )}
+                  {c.evidences?.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {c.evidences.map((ev) => (
+                        <span
+                          key={ev.id}
+                          className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-300"
+                        >
+                          {ev.evidenceType}: {ev.title} ({ev.visibility})
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -251,10 +325,34 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
                     </span>
                   )}
                   <button
-                    onClick={() => setVerifyClaimId(c.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+                    disabled={
+                      c.visibility === 'WITHDRAWN' ||
+                      c.verificationStatus === 'PENDING' ||
+                      c.verificationStatus === 'INDEPENDENTLY_CORROBORATED' ||
+                      c.verificationStatus === 'EMPLOYER_CONFIRMED'
+                    }
+                    onClick={() => {
+                      setVerifyClaimId(c.id);
+                      setIssuerName('');
+                      setIssuerEmail('');
+                      setProvenance('CLAIMANT_SUPPLIED');
+                      setVerifyVisibility('EMPLOYER_VISIBLE');
+                      setVerifyConsent(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Send className="h-3.5 w-3.5" /> Request Verification
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachClaimId(c.id);
+                      setEvTitle('');
+                      setEvUrl('');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5" /> Attach Evidence
                   </button>
                 </div>
               </div>
@@ -262,6 +360,57 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
           </div>
         )}
       </div>
+
+      {/* Attach Evidence Inline Panel */}
+      {attachClaimId && (
+        <form onSubmit={handleAttachEvidence} className="rounded-2xl border border-emerald-500/30 bg-slate-900/90 p-5 space-y-3">
+          <div className="text-sm font-semibold text-white">
+            Attach Evidence to {claims.find((c) => c.id === attachClaimId)?.skillName || `Claim #${attachClaimId}`}
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <select
+              value={evType}
+              onChange={(e) => setEvType(e.target.value as any)}
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+            >
+              <option value="WORK_SAMPLE">Work Sample</option>
+              <option value="PROJECT_DELIVERABLE">Project Deliverable</option>
+              <option value="CERTIFICATE">Certificate</option>
+              <option value="ASSESSMENT">Assessment</option>
+              <option value="OTHER">Other</option>
+            </select>
+            <input
+              value={evTitle}
+              onChange={(e) => setEvTitle(e.target.value)}
+              placeholder="Evidence title (e.g. GitHub Repo / Cert)"
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+              required
+            />
+            <input
+              value={evUrl}
+              onChange={(e) => setEvUrl(e.target.value)}
+              placeholder="URL or reference (https://...)"
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+            />
+            <select
+              value={evVisibility}
+              onChange={(e) => setEvVisibility(e.target.value as 'EMPLOYER_VISIBLE' | 'PRIVATE')}
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+            >
+              <option value="EMPLOYER_VISIBLE">Employer Visible</option>
+              <option value="PRIVATE">Private</option>
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950">
+              Save Evidence
+            </button>
+            <button type="button" onClick={() => setAttachClaimId(null)} className="rounded-lg bg-white/10 px-4 py-2 text-xs text-slate-300">
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Verification Request Modal / Inline Panel */}
       {verifyClaimId && (
@@ -291,11 +440,41 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
               <option value="INSTITUTE_REGISTRY">Institute Registry</option>
             </select>
           </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 items-center">
+            <select
+              value={verifyVisibility}
+              onChange={(e) => setVerifyVisibility(e.target.value as 'EMPLOYER_VISIBLE' | 'PRIVATE')}
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+            >
+              <option value="EMPLOYER_VISIBLE">Visibility after verification: Employer Visible</option>
+              <option value="PRIVATE">Visibility after verification: Keep Private</option>
+            </select>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={verifyConsent}
+                onChange={(e) => setVerifyConsent(e.target.checked)}
+                required
+              />
+              <span>I consent to contacting this issuer to verify this claim.</span>
+            </label>
+          </div>
           <div className="flex gap-2">
-            <button type="submit" className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950">
+            <button
+              type="submit"
+              disabled={!verifyConsent}
+              className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-40"
+            >
               Submit Request
             </button>
-            <button type="button" onClick={() => setVerifyClaimId(null)} className="rounded-lg bg-white/10 px-4 py-2 text-xs text-slate-300">
+            <button
+              type="button"
+              onClick={() => {
+                setVerifyClaimId(null);
+                setVerifyConsent(false);
+              }}
+              className="rounded-lg bg-white/10 px-4 py-2 text-xs text-slate-300"
+            >
               Cancel
             </button>
           </div>
@@ -324,7 +503,12 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
                   </div>
                   <span className="rounded bg-white/10 px-2.5 py-1 text-xs font-medium text-white">{t.status}</span>
                 </div>
-                {t.status !== 'MANAGER_APPROVED' && (
+                {t.status === 'EVIDENCE_SUBMITTED' && (
+                  <div className="text-xs text-amber-300">
+                    Evidence submitted ({t.submittedEvidenceTitle || 'pending review'}) — awaiting manager decision.
+                  </div>
+                )}
+                {t.status !== 'MANAGER_APPROVED' && t.status !== 'EVIDENCE_SUBMITTED' && (
                   <div className="flex gap-2 pt-2">
                     <input
                       value={evidenceTitleByTraining[t.id] || ''}
@@ -360,13 +544,34 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
         {verifications.map((v) => (
           <div key={v.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">{v.subjectType} #{v.subjectId} · {v.issuerName}</span>
+              <span className="font-semibold text-white">
+                {v.subjectType === 'SKILL_CLAIM'
+                  ? (claims.find((c) => c.id === v.subjectId)?.skillName || `Skill Claim #${v.subjectId}`)
+                  : `${v.subjectType} #${v.subjectId}`} · {v.issuerName}
+              </span>
               <span className="rounded bg-purple-500/20 px-2 py-0.5 text-purple-300">{v.status}</span>
             </div>
             <div className="text-slate-400">Provenance: {v.contactProvenance}</div>
             {v.history?.length > 0 && (
               <div className="text-slate-500">
                 History: {v.history.map((h) => `${h.toStatus} (${h.changedBy})`).join(' → ')}
+              </div>
+            )}
+            {(v.status === 'REJECTED' || v.status === 'DISPUTED' || v.status === 'EXPIRED') && (
+              <div className="flex gap-2 pt-1.5">
+                <input
+                  value={appealReasonByRequest[v.id] || ''}
+                  onChange={(e) => setAppealReasonByRequest((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                  placeholder="Provide additional context or proof to appeal..."
+                  className="flex-1 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAppealVerification(v.id)}
+                  className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 text-xs font-medium text-amber-300"
+                >
+                  Appeal
+                </button>
               </div>
             )}
           </div>

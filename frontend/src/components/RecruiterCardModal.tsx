@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import { DeveloperProfile, TargetRole } from '../data/mockProfiles';
 
@@ -12,11 +12,18 @@ interface Props {
 
 export const RecruiterCardModal: React.FC<Props> = ({ isOpen, onClose, profile }) => {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!isOpen) setCopied(false);
+  }, [isOpen]);
   if (!isOpen) return null;
   const skills = profile.languages.map(item => item.name);
   const copy = async () => {
-    await navigator.clipboard.writeText(`${profile.name}\nResume skills: ${skills.join(', ') || 'No resume skills available'}`);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(`${profile.name}\nResume skills: ${skills.join(', ') || 'No resume skills available'}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
   };
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
     <div role="dialog" aria-modal="true" aria-label="Resume summary" className="w-full max-w-lg space-y-5 rounded-2xl border border-white/10 bg-[#0A0A0A] p-6 text-[#F8FAFC]">

@@ -3,8 +3,10 @@ package com.skillloop.audit;
 import com.skillloop.auth.User;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
 
 @Service
@@ -36,6 +38,13 @@ public class AuditService {
 
     public List<AuditEvent> getRecentEvents() {
         return auditEventRepository.findTop100ByOrderByTimestampDesc();
+    }
+
+    public List<AuditEvent> getRecentEventsForScope(Long actorUserId, Collection<Long> orgEmployeeIds) {
+        if (orgEmployeeIds == null || orgEmployeeIds.isEmpty()) {
+            return auditEventRepository.findTop100ByActorUserIdOrderByTimestampDesc(actorUserId);
+        }
+        return auditEventRepository.findRecentForScope(actorUserId, orgEmployeeIds, PageRequest.of(0, 100));
     }
 
     public List<AuditEvent> getEventsForEmployee(Long employeeId) {

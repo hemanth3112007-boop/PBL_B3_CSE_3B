@@ -71,7 +71,7 @@ public class ClaimDtos {
         private String issuerContactEmail;
         private ClaimEnums.ContactProvenance contactProvenance = ClaimEnums.ContactProvenance.CLAIMANT_SUPPLIED;
         private String certificateOrRefId;
-        private boolean consentGiven = true;
+        private boolean consentGiven = false;
         private ClaimEnums.VisibilityState visibilityChoice = ClaimEnums.VisibilityState.EMPLOYER_VISIBLE;
 
         public ClaimEnums.SubjectType getSubjectType() { return subjectType; }

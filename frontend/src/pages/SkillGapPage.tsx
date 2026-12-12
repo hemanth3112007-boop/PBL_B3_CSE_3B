@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, AlertTriangle, RefreshCw, Target, Search } from 'lucide-react';
-import { SkillsService } from '../services/modules';
+import { PrivateExplorationService, SkillsService } from '../services/modules';
 import { ActiveRoleGapContext, JobRequirement, SavedResumeRecord } from '../types/api';
 
 interface Props {
@@ -64,6 +64,17 @@ export const SkillGapPage: React.FC<Props> = ({
         throw new Error('This comparison needs skills in both your resume and the job requirement.');
       }
       const gap = await SkillsService.analyzeGap(traineeSkills, requiredSkills);
+      try {
+        const target = await PrivateExplorationService.createTargetRole({
+          companyName: job.company,
+          roleTitle: job.jobTitle,
+          jobDescriptionText: job.rawJobDescription,
+          requiredSkills,
+        });
+        await PrivateExplorationService.analyzeRole(target.id);
+      } catch {
+        // Non-trainee sessions skip private exploration persistence
+      }
       onGapAnalyzed({
         company: job.company,
         roleTitle: job.jobTitle,

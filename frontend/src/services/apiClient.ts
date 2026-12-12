@@ -11,7 +11,7 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
   if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-  const token = localStorage.getItem('auth_token');
+  const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   let response: Response;

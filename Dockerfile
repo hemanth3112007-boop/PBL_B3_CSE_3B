@@ -13,7 +13,7 @@ COPY pom.xml ./
 RUN mvn -q dependency:go-offline
 COPY src ./src
 # Same as run-app.bat: drop old hashed bundles, then sync the fresh frontend build into static/
-RUN rm -f src/main/resources/static/assets/index-*.js src/main/resources/static/assets/index-*.css
+RUN rm -f src/main/resources/static/assets/*.js src/main/resources/static/assets/*.css
 COPY --from=frontend /app/frontend/dist/ ./src/main/resources/static/
 RUN mvn -q package -DskipTests
 

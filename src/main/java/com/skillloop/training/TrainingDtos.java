@@ -108,6 +108,35 @@ public class TrainingDtos {
         public void setMaxCapacity(Integer maxCapacity) { this.maxCapacity = maxCapacity; }
     }
 
+    public static class CreateCourseBatchRequest {
+        @NotBlank(message = "Batch code is required")
+        private String batchCode;
+
+        @NotNull(message = "Start date is required")
+        private LocalDate startDate;
+
+        @NotNull(message = "End date is required")
+        private LocalDate endDate;
+
+        private String trainerName;
+
+        @Min(value = 1, message = "Max capacity must be at least 1")
+        private Integer maxCapacity;
+
+        public CreateCourseBatchRequest() {}
+
+        public String getBatchCode() { return batchCode; }
+        public void setBatchCode(String batchCode) { this.batchCode = batchCode; }
+        public LocalDate getStartDate() { return startDate; }
+        public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
+        public LocalDate getEndDate() { return endDate; }
+        public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+        public String getTrainerName() { return trainerName; }
+        public void setTrainerName(String trainerName) { this.trainerName = trainerName; }
+        public Integer getMaxCapacity() { return maxCapacity; }
+        public void setMaxCapacity(Integer maxCapacity) { this.maxCapacity = maxCapacity; }
+    }
+
     public static class UpdateBatchRequest {
         private LocalDate startDate;
         private LocalDate endDate;

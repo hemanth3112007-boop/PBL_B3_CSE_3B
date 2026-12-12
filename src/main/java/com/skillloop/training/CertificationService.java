@@ -70,7 +70,7 @@ public class CertificationService {
         Enrollment enrollment = enrollmentRepository.findById(req.getEnrollmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Enrollment not found with id: " + req.getEnrollmentId()));
 
-        if (requireCompletedEnrollment && enrollment.getStatus() == Enrollment.EnrollmentStatus.DROPPED_OUT) {
+        if (enrollment.getStatus() == Enrollment.EnrollmentStatus.DROPPED_OUT) {
             throw new IllegalStateException("Trainee is not eligible for certification: Trainee has dropped out of the course");
         }
 

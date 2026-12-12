@@ -185,6 +185,7 @@ export const EmploymentService = {
     currentJobRole?: string;
     currentOrganization?: string;
     currentSalaryBand?: string;
+    retentionStatus?: string;
   }): Promise<FollowUpRecord> {
     return normalizeFollowUp(await apiRequest<any>(`/follow-ups/${id}/respond`, {
       method: 'POST', body: JSON.stringify(payload),
@@ -255,7 +256,8 @@ export const SkillsService = {
   async extractResume(
     file: File | null,
     resumeText: string,
-    jobDescription: string
+    jobDescription: string,
+    persist = true
   ): Promise<ResumeCheckResponse> {
     const formData = new FormData();
     if (file) {
@@ -267,6 +269,7 @@ export const SkillsService = {
     if (jobDescription.trim()) {
       formData.append('jobDescription', jobDescription);
     }
+    formData.append('persist', String(persist));
     return apiRequest<ResumeCheckResponse>('/skills/extract-resume', {
       method: 'POST',
       body: formData,
@@ -372,6 +375,18 @@ export const AnalyticsService = {
 
   async getDistricts(): Promise<DistrictPerformanceDTO[]> {
     return apiRequest<DistrictPerformanceDTO[]>('/analytics/districts');
+  },
+
+  async getCompanyStaffing(): Promise<{
+    scope: string;
+    totalProjects: number;
+    totalProjectRoles: number;
+    unfilledProjectSkills: string[];
+    scarceSkillsAcrossTeams: string[];
+    assignedTrainingsCount: number;
+    approvedTrainingsCount: number;
+  }> {
+    return apiRequest('/analytics/company-staffing');
   },
 };
 

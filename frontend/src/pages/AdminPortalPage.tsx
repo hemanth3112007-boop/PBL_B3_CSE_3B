@@ -48,6 +48,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
   });
   const [consentGiven, setConsentGiven] = useState(false);
   const [enrollment, setEnrollment] = useState({ traineeId: '', batchId: '' });
+  const [showAllTrainees, setShowAllTrainees] = useState(false);
 
   const canManage = currentUser?.role === 'ADMIN' || currentUser?.role === 'INSTITUTE_STAFF';
 
@@ -156,8 +157,14 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
     return matchesSearch && matchesDist;
   });
 
+  const sanitizeCsvCell = (v: string | number) => {
+    const raw = String(v ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const downloadCsvReport = (filename: string, headers: string[], rows: (string | number)[][]) => {
-    const csv = [headers.join(','), ...rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+    const csv = [headers.map(sanitizeCsvCell).join(','), ...rows.map((r) => r.map(sanitizeCsvCell).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -174,9 +181,11 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
         <div>
           <div className="flex items-center gap-2 text-xs font-mono text-purple-400 uppercase tracking-wider mb-1">
             <span>Administrator Institutional Intelligence Portal</span>
-            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Synthetic Demo Data (105 Trainees)
-            </span>
+            {currentUser?.demoData && (
+              <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                Demo Data ({trainees.length} Trainees)
+              </span>
+            )}
           </div>
           <h1 className="text-2xl font-bold text-white">
             Trainees, Institutes, Cohort Comparisons & Reports
@@ -256,7 +265,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
           </select>
           <select required value={enrollment.batchId} onChange={(e) => setEnrollment((value) => ({ ...value, batchId: e.target.value }))} className="w-full bg-[#090909] border border-white/10 rounded-lg px-3 py-2 text-xs text-white">
             <option value="">Select batch</option>
-            {batches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.course.title}</option>)}
+            {batches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.course?.title || 'Unassigned course'}</option>)}
           </select>
           <button type="submit" disabled={loading} className="w-full px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black text-xs font-semibold">Assign batch</button>
           {actionMessage && <p role="status" className="text-xs text-sky-300 border-t border-white/10 pt-3">{actionMessage}</p>}
@@ -318,36 +327,40 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
         </div>
       </div>
 
-      {/* Cohort Comparison Card */}
+      {/* Live Cohort Performance Summary */}
       <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2">
             <GitCompare className="w-4 h-4 text-sky-400" />
-            <span>Cohort Comparison (Evaluating Curriculum Improvements)</span>
+            <span>Live Institutional Outcome Summary</span>
           </h2>
-          <span className="text-[11px] font-mono text-amber-300">Synthetic Benchmark Comparison</span>
+          <span className="text-[11px] font-mono text-sky-300">Live Database Metrics</span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2">
-            <div className="text-xs font-mono text-neutral-400 uppercase">Previous Batch (Baseline — Before Power BI Module)</div>
-            <div className="text-2xl font-bold text-neutral-200">40.0% Employed</div>
-            <div className="text-xs text-neutral-400">
-              Relevant Employment: 25% · Retention: 68% · Skill Match: 61%
+        {overview ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2">
+              <div className="text-xs font-mono text-neutral-400 uppercase">Program Scale &amp; Completion</div>
+              <div className="text-2xl font-bold text-neutral-100">{overview.totalTrainees} Trainees</div>
+              <div className="text-xs text-neutral-400">
+                Completed: {overview.completed} · Active Courses: {overview.activeCoursesCount} · Courses Scored: {coursePerf.length}
+              </div>
+            </div>
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+              <div className="text-xs font-mono text-emerald-300 uppercase flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Verified Outcome Rate</span>
+              </div>
+              <div className="text-2xl font-bold text-emerald-400">
+                {overview.positiveOutcomeRate?.toFixed(1)}% Positive Outcomes
+              </div>
+              <div className="text-xs text-neutral-300">
+                Verification Coverage: {overview.verificationRate?.toFixed(1)}% · Employed: {overview.employed} · Self-Employed: {overview.selfEmployed}
+              </div>
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
-            <div className="text-xs font-mono text-emerald-300 uppercase flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Current Cohort (Live DB — {overview ? `${overview.totalTrainees} Trainees` : 'Improved Batch'})</span>
-            </div>
-            <div className="text-2xl font-bold text-emerald-400">
-              {overview ? `${overview.positiveOutcomeRate?.toFixed(1)}% Positive Outcomes` : '65.0% Employed'}
-            </div>
-            <div className="text-xs text-neutral-300">
-              Verification Coverage: {overview ? `${overview.verificationRate?.toFixed(1)}%` : '72%'} · Improved Power BI & Docker alignment
-            </div>
-          </div>
-        </div>
+        ) : (
+          <p className="text-xs text-neutral-500">Sign in as Admin or Institute Staff to view live cohort metrics.</p>
+        )}
       </div>
 
       {/* Trainee Management Table */}
@@ -395,7 +408,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
-              {filteredTrainees.slice(0, 50).map((t) => (
+              {(showAllTrainees ? filteredTrainees : filteredTrainees.slice(0, 50)).map((t) => (
                 <tr key={t.id ?? t.code} className="hover:bg-white/[0.02]">
                   <td className="py-2 px-3 font-mono text-sky-400">{t.code}</td>
                   <td className="py-2 px-3 text-white font-medium">{t.name}</td>
@@ -407,13 +420,29 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
               {filteredTrainees.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-neutral-500">
-                    Sign in as Admin or Staff to view all 105 trainee records.
+                    {canManage
+                      ? 'No trainees match the current search or district filter.'
+                      : 'Sign in as Admin or Staff to view trainee records.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        {filteredTrainees.length > 50 && (
+          <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs text-neutral-400">
+            <span>
+              Showing {showAllTrainees ? filteredTrainees.length : 50} of {filteredTrainees.length} matching trainees
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAllTrainees((prev) => !prev)}
+              className="px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-sky-300"
+            >
+              {showAllTrainees ? 'Show First 50' : `Show All (${filteredTrainees.length})`}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Institutes & Courses + Employer Requirements */}

@@ -200,6 +200,7 @@ export interface FollowUpRecord {
 
 export interface EmploymentVerification {
   id?: number;
+  status: string;
   evidenceType: string;
   documentUrl?: string;
   employerContact?: string;

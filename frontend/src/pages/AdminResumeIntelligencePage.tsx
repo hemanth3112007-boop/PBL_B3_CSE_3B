@@ -37,7 +37,7 @@ export const AdminResumeIntelligencePage: React.FC = () => {
     setErrorMsg(null);
     setIsChecking(true);
     try {
-      const res = await SkillsService.extractResume(selectedFile, resumeText, jobDescription);
+      const res = await SkillsService.extractResume(selectedFile, resumeText, jobDescription, false);
       setResult(res);
     } catch (err: unknown) {
       setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to parse resume.');

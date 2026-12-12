@@ -3,6 +3,9 @@ package com.skillloop.seed;
 import com.skillloop.auth.Role;
 import com.skillloop.auth.User;
 import com.skillloop.auth.UserRepository;
+import com.skillloop.claims.ClaimEnums;
+import com.skillloop.claims.SkillClaim;
+import com.skillloop.claims.SkillClaimRepository;
 import com.skillloop.employment.*;
 import com.skillloop.org.*;
 import com.skillloop.recommendations.CourseRecommendation;
@@ -46,6 +49,7 @@ public class DataInitializer implements CommandLineRunner {
     private final ResumeRecordRepository resumeRecordRepository;
     private final OrganizationRepository organizationRepository;
     private final MembershipRepository membershipRepository;
+    private final SkillClaimRepository skillClaimRepository;
     private final Environment environment;
     private final PasswordEncoder passwordEncoder;
 
@@ -71,6 +75,7 @@ public class DataInitializer implements CommandLineRunner {
             ResumeRecordRepository resumeRecordRepository,
             OrganizationRepository organizationRepository,
             MembershipRepository membershipRepository,
+            SkillClaimRepository skillClaimRepository,
             Environment environment,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -91,6 +96,7 @@ public class DataInitializer implements CommandLineRunner {
         this.resumeRecordRepository = resumeRecordRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
+        this.skillClaimRepository = skillClaimRepository;
         this.environment = environment;
         this.passwordEncoder = passwordEncoder;
     }
@@ -598,6 +604,23 @@ public class DataInitializer implements CommandLineRunner {
         demoResume.setUpdatedAt(LocalDateTime.now());
         resumeRecordRepository.save(demoResume);
 
-        log.info("SkillLoop AI demonstration seed data initialized successfully! 4 courses, 10 trainees, 8 outcomes, verifications, assessments, and certifications ready.");
+        // 15. Seed SkillClaims for Demo Trainee ('dhanush') demonstrating both EMPLOYER_VISIBLE & PRIVATE boundaries
+        SkillClaim dcSql = new SkillClaim(t1, skSql, ClaimEnums.ClaimSource.COURSE_COMPLETION, SkillEnums.ProficiencyLevel.ADVANCED, ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
+        dcSql.setVerificationStatus(ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED);
+        dcSql.setEvidenceQuote("Verified via CRS-DA-01 Capstone & TCS Junior Data Analyst role");
+
+        SkillClaim dcPython = new SkillClaim(t1, skPython, ClaimEnums.ClaimSource.COURSE_COMPLETION, SkillEnums.ProficiencyLevel.INTERMEDIATE, ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
+        dcPython.setVerificationStatus(ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED);
+        dcPython.setEvidenceQuote("Built SQL & Python reporting pipelines");
+
+        SkillClaim dcExcel = new SkillClaim(t1, skExcel, ClaimEnums.ClaimSource.RESUME_EXTRACTED, SkillEnums.ProficiencyLevel.ADVANCED, ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
+        dcExcel.setEvidenceQuote("Retail Sales Dashboard (SQL + Python + Excel)");
+
+        SkillClaim dcStats = new SkillClaim(t1, skStats, ClaimEnums.ClaimSource.RESUME_EXTRACTED, SkillEnums.ProficiencyLevel.INTERMEDIATE, ClaimEnums.VisibilityState.PRIVATE);
+        SkillClaim dcGit = new SkillClaim(t1, skGit, ClaimEnums.ClaimSource.RESUME_EXTRACTED, SkillEnums.ProficiencyLevel.INTERMEDIATE, ClaimEnums.VisibilityState.PRIVATE);
+        skillClaimRepository.saveAll(List.of(dcSql, dcPython, dcExcel, dcStats, dcGit));
+
+        log.info("SkillLoop AI demonstration seed data initialized successfully! 4 courses, {} trainees, {} outcomes ready.",
+                trainees.size(), outcomeRepository.count());
     }
 }

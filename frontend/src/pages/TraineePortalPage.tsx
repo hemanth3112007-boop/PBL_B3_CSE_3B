@@ -36,12 +36,20 @@ export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, r
   const [organization, setOrganization] = useState('');
   const [role, setRole] = useState('');
   const [salaryBand, setSalaryBand] = useState('UNDISCLOSED');
+  const [retentionStatus, setRetentionStatus] = useState('STILL_EMPLOYED');
 
   const load = async () => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
+    const isTrainee = currentUser.role === 'TRAINEE';
     const results = await Promise.allSettled([
-      TrainingService.getMyEnrollments(), EmploymentService.getMyOutcomes(), EmploymentService.getMyFollowUps(),
+      isTrainee ? TrainingService.getMyEnrollments() : Promise.resolve([] as Enrollment[]),
+      EmploymentService.getMyOutcomes(),
+      isTrainee ? EmploymentService.getMyFollowUps() : Promise.resolve([] as FollowUpRecord[]),
     ]);
     if (results[0].status === 'fulfilled') {
       setEnrollments(results[0].value);
@@ -70,7 +78,9 @@ export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, r
         await EmploymentService.respondToFollowUp(Number(followUpId), {
           responseStatus: 'RESPONDED', reportedStatus: status,
           currentOrganization: organization, currentJobRole: role, currentSalaryBand: salaryBand,
+          retentionStatus,
         });
+        setFollowUpId('');
         setNotice('Follow-up response saved.');
       } else {
         if (!courseId) throw new Error('Ask institute staff to enroll you in a course before submitting an outcome.');
@@ -112,7 +122,7 @@ export const TraineePortalPage: React.FC<Props> = ({ currentUser, savedResume, r
     </div>
 
     <form onSubmit={submit} className="bg-[#111111] border border-white/10 rounded-2xl p-6 space-y-4"><div className="flex items-center justify-between gap-4"><h2 className="font-semibold flex items-center gap-2"><Target className="w-4 h-4 text-sky-400" /> Employment update / {copy.followUp}</h2><div className="flex gap-1">{(['en', 'hi', 'kn'] as const).map(item => <button key={item} type="button" onClick={() => setLang(item)} className={`px-2 py-1 rounded text-xs font-mono ${lang === item ? 'bg-sky-500 text-black' : 'text-neutral-400'}`}>{item.toUpperCase()}</button>)}</div></div><p className="text-xs text-neutral-400">No response is recorded as Outcome Unknown, never as unemployed.</p>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"><label>Update type<select value={followUpId} onChange={e => setFollowUpId(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white"><option value="">New employment outcome</option>{pending.map(item => <option key={item.id} value={item.id}>{item.milestone}-month follow-up · {item.scheduledDate}</option>)}</select></label>{!followUpId && <label>Enrolled course<select value={courseId} onChange={e => setCourseId(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white"><option value="">Select course</option>{enrollments.map(item => <option key={item.id} value={item.batch?.course?.id}>{item.batch?.course?.title}</option>)}</select></label>}<label>{copy.status}<select value={status} onChange={e => setStatus(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white">{['EMPLOYED','SELF_EMPLOYED','APPRENTICESHIP','FURTHER_EDUCATION','UNEMPLOYED','OUTCOME_UNKNOWN'].map(item => <option key={item} value={item}>{item.replaceAll('_',' ')}</option>)}</select></label><label>{copy.organization}<input value={organization} onChange={e => setOrganization(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white" /></label><label>{copy.role}<input value={role} onChange={e => setRole(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white" /></label><label>Salary band<select value={salaryBand} onChange={e => setSalaryBand(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white">{['UNDISCLOSED','BELOW_15K','RANGE_15K_25K','RANGE_25K_40K','ABOVE_40K'].map(item => <option key={item} value={item}>{item.replaceAll('_',' ')}</option>)}</select></label></div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"><label>Update type<select value={followUpId} onChange={e => setFollowUpId(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white"><option value="">New employment outcome</option>{pending.map(item => <option key={item.id} value={item.id}>{item.milestone}-month follow-up · {item.scheduledDate}</option>)}</select></label>{!followUpId && <label>Enrolled course<select value={courseId} onChange={e => setCourseId(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white"><option value="">Select course</option>{enrollments.map(item => <option key={item.id} value={item.batch?.course?.id}>{item.batch?.course?.title}</option>)}</select></label>}<label>{copy.status}<select value={status} onChange={e => { const next = e.target.value; setStatus(next); if (next === 'UNEMPLOYED') setRetentionStatus('LEFT_JOB'); else if (next === 'FURTHER_EDUCATION' || next === 'OUTCOME_UNKNOWN') setRetentionStatus('NOT_APPLICABLE'); else setRetentionStatus('STILL_EMPLOYED'); }} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white">{['EMPLOYED','SELF_EMPLOYED','APPRENTICESHIP','FURTHER_EDUCATION','UNEMPLOYED','OUTCOME_UNKNOWN'].map(item => <option key={item} value={item}>{item.replaceAll('_',' ')}</option>)}</select></label><label>{copy.organization}<input value={organization} onChange={e => setOrganization(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white" /></label><label>{copy.role}<input value={role} onChange={e => setRole(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white" /></label><label>Salary band<select value={salaryBand} onChange={e => setSalaryBand(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white">{['UNDISCLOSED','BELOW_15K','RANGE_15K_25K','RANGE_25K_40K','ABOVE_40K'].map(item => <option key={item} value={item}>{item.replaceAll('_',' ')}</option>)}</select></label>{followUpId && <label>Retention status<select value={retentionStatus} onChange={e => setRetentionStatus(e.target.value)} className="block w-full mt-1 bg-[#0A0A0A] border border-white/10 rounded-xl p-2 text-white">{['STILL_EMPLOYED','PROMOTED','CHANGED_JOB','LEFT_JOB','NOT_APPLICABLE'].map(item => <option key={item} value={item}>{item.replaceAll('_',' ')}</option>)}</select></label>}</div>
       <button disabled={saving || (!followUpId && !courseId)} className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black text-sm font-semibold">{saving ? 'Saving…' : copy.save}</button>
     </form>
   </div>;

@@ -26,8 +26,9 @@ public class StaffingController {
     @GetMapping("/projects")
     @PreAuthorize("hasAnyRole('EMPLOYER', 'MANAGER', 'ADMIN')")
     @Operation(summary = "List employer projects and their roles")
-    public ResponseEntity<ApiResponse<List<StaffingDtos.ProjectView>>> listProjects() {
-        return ResponseEntity.ok(ApiResponse.ok(staffingService.listProjects()));
+    public ResponseEntity<ApiResponse<List<StaffingDtos.ProjectView>>> listProjects(Authentication auth) {
+        User caller = (User) auth.getPrincipal();
+        return ResponseEntity.ok(ApiResponse.ok(staffingService.listProjects(caller)));
     }
 
     @PostMapping("/projects")
@@ -44,16 +45,21 @@ public class StaffingController {
     @PreAuthorize("hasAnyRole('EMPLOYER', 'MANAGER', 'ADMIN')")
     @Operation(summary = "Add a role requirement to a project")
     public ResponseEntity<ApiResponse<StaffingDtos.ProjectRoleView>> addRole(
+            Authentication auth,
             @PathVariable Long projectId,
             @Valid @RequestBody StaffingDtos.CreateProjectRoleRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Project role added", staffingService.addProjectRole(projectId, request)));
+        User caller = (User) auth.getPrincipal();
+        return ResponseEntity.ok(ApiResponse.ok("Project role added", staffingService.addProjectRole(caller, projectId, request)));
     }
 
     @GetMapping("/roles/{projectRoleId}/compare")
     @PreAuthorize("hasAnyRole('EMPLOYER', 'MANAGER', 'ADMIN')")
     @Operation(summary = "Compare candidates against a project role using only employer-visible claims")
-    public ResponseEntity<ApiResponse<StaffingDtos.StaffingComparisonView>> compareCandidates(@PathVariable Long projectRoleId) {
-        return ResponseEntity.ok(ApiResponse.ok(staffingService.compareCandidates(projectRoleId)));
+    public ResponseEntity<ApiResponse<StaffingDtos.StaffingComparisonView>> compareCandidates(
+            Authentication auth,
+            @PathVariable Long projectRoleId) {
+        User caller = (User) auth.getPrincipal();
+        return ResponseEntity.ok(ApiResponse.ok(staffingService.compareCandidates(caller, projectRoleId)));
     }
 
     @PostMapping("/training")
@@ -69,11 +75,13 @@ public class StaffingController {
     @GetMapping("/training")
     @PreAuthorize("hasAnyRole('EMPLOYER', 'MANAGER', 'ADMIN')")
     @Operation(summary = "List all assigned trainings")
-    public ResponseEntity<ApiResponse<List<StaffingDtos.AssignedTrainingView>>> getAllTrainings() {
-        return ResponseEntity.ok(ApiResponse.ok(staffingService.getAllAssignedTrainings()));
+    public ResponseEntity<ApiResponse<List<StaffingDtos.AssignedTrainingView>>> getAllTrainings(Authentication auth) {
+        User caller = (User) auth.getPrincipal();
+        return ResponseEntity.ok(ApiResponse.ok(staffingService.getAllAssignedTrainings(caller)));
     }
 
     @GetMapping("/training/me")
+    @PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN')")
     @Operation(summary = "List assigned trainings for the authenticated employee")
     public ResponseEntity<ApiResponse<List<StaffingDtos.AssignedTrainingView>>> getMyTrainings(Authentication auth) {
         User user = (User) auth.getPrincipal();
@@ -81,6 +89,7 @@ public class StaffingController {
     }
 
     @PostMapping("/training/{trainingId}/submit")
+    @PreAuthorize("hasAnyRole('TRAINEE', 'ADMIN')")
     @Operation(summary = "Employee submits completion evidence for assigned training")
     public ResponseEntity<ApiResponse<StaffingDtos.AssignedTrainingView>> submitTrainingEvidence(
             Authentication auth,
@@ -114,7 +123,8 @@ public class StaffingController {
     @GetMapping("/assignments")
     @PreAuthorize("hasAnyRole('EMPLOYER', 'MANAGER', 'ADMIN')")
     @Operation(summary = "List all staffing assignment decisions")
-    public ResponseEntity<ApiResponse<List<StaffingDtos.AssignmentView>>> listAssignments() {
-        return ResponseEntity.ok(ApiResponse.ok(staffingService.listAssignments()));
+    public ResponseEntity<ApiResponse<List<StaffingDtos.AssignmentView>>> listAssignments(Authentication auth) {
+        User caller = (User) auth.getPrincipal();
+        return ResponseEntity.ok(ApiResponse.ok(staffingService.listAssignments(caller)));
     }
 }

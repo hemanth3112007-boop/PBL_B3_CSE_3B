@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   PRIMARY_PROFILE, 
   TARGET_ROLES, 
@@ -7,7 +7,6 @@ import {
   TargetRole,
   SheetTopic 
 } from './data/mockProfiles';
-import { evaluateProfileGap } from './engine/gapAnalyzer';
 import { Sidebar, PageId, PortalMode } from './components/Sidebar';
 import { WideFooter } from './components/WideFooter';
 import { SkylineHomePage } from './pages/SkylineHomePage';
@@ -27,9 +26,9 @@ import { EmployerPortalPage } from './pages/EmployerPortalPage';
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
-import { AuthService, SkillsService, LearningProgressService } from './services/modules';
+import { AuthService, SkillsService, LearningProgressService, PrivateExplorationService } from './services/modules';
 import { UserSummary, SavedResumeRecord, ActiveRoleGapContext, ProgressStatus } from './types/api';
-import { CheckCircle2, Zap } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 
 export default function App() {
   // Theme state: dark (default) or light
@@ -87,6 +86,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
   const [savedResume, setSavedResume] = useState<SavedResumeRecord | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Restore authenticated session from Spring Boot backend on mount
   useEffect(() => {
@@ -127,11 +127,14 @@ export default function App() {
       return;
     }
 
+    const isEmployerRole = user.role === 'EMPLOYER' || user.role === 'MANAGER';
     let resume: SavedResumeRecord | null = null;
-    try {
-      resume = await SkillsService.getMyResume();
-    } catch {
-      resume = null;
+    if (!isEmployerRole) {
+      try {
+        resume = await SkillsService.getMyResume();
+      } catch {
+        resume = null;
+      }
     }
     setSavedResume(resume);
 
@@ -210,7 +213,7 @@ export default function App() {
   }, [currentUser]);
 
   useEffect(() => {
-    if (!currentUser) {
+    if (!currentUser || currentUser.role === 'EMPLOYER' || currentUser.role === 'MANAGER') {
       setTaskProgress({});
       setActiveRoleGap(null);
       return;
@@ -226,6 +229,30 @@ export default function App() {
         setTaskProgress(next);
       })
       .catch(err => showToast(err.message || 'Could not load learning progress'));
+
+    if (currentUser.role === 'TRAINEE') {
+      PrivateExplorationService.getMyExplorations()
+        .then((explorations) => {
+          if (!active || !explorations?.length) return;
+          const latest = explorations[0];
+          const pct = latest.readinessPercentage ?? 0;
+          setActiveRoleGap((prev) => prev ?? {
+            company: latest.companyName,
+            roleTitle: latest.roleTitle,
+            sourceType: 'SAVED_EXPLORATION',
+            requiredSkills: [...(latest.matchedSkills || []), ...(latest.missingSkills || [])],
+            result: {
+              matchPercentage: pct,
+              matchedSkills: latest.matchedSkills || [],
+              missingSkills: latest.missingSkills || [],
+              matchLevel: pct >= 80 ? 'HIGH_MATCH' : pct >= 50 ? 'MODERATE_MATCH' : 'CRITICAL_GAP',
+              aiExplanation: latest.explanation || '',
+              analyzedAt: latest.lastRunAt,
+            },
+          });
+        })
+        .catch(() => {});
+    }
     return () => { active = false; };
   }, [currentUser]);
 
@@ -290,22 +317,17 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
+      toastTimerRef.current = null;
     }, 2800);
   };
 
   // Real readiness percentage from active skill-gap analysis (0% until resume + role analyzed)
   const realReadinessPercentage = activeRoleGap ? Math.round(activeRoleGap.result.matchPercentage) : 0;
-
-  // Keep legacy gapAnalysis only for RecruiterCardModal compatibility
-  const completedTaskIds = useMemo(
-    () => new Set(Object.entries(taskProgress).filter(([, s]) => s === 'COMPLETED').map(([id]) => id)),
-    [taskProgress]
-  );
-  const gapAnalysis = useMemo(() => {
-    return evaluateProfileGap(profile, targetRole, completedTaskIds, sheetTopics);
-  }, [profile, targetRole, completedTaskIds, sheetTopics]);
 
   const handleSetTaskStatus = async (taskId: string, status: ProgressStatus) => {
     if (!currentUser) { setIsLoginModalOpen(true); return; }
@@ -324,13 +346,17 @@ export default function App() {
   // Handle platform sync
   const handleRefreshSync = () => {
     setIsSyncing(true);
-    Promise.all([AuthService.getProfile(), LearningProgressService.getMine()])
-      .then(([, items]) => {
-        const next: Record<string, ProgressStatus> = {};
-        items.forEach(item => {
-          next[item.taskId] = item.status || (item.completed ? 'COMPLETED' : 'NOT_STARTED');
-        });
-        setTaskProgress(next);
+    AuthService.getProfile()
+      .then(async (profileData) => {
+        setCurrentUser(profileData);
+        if (profileData.role !== 'EMPLOYER' && profileData.role !== 'MANAGER') {
+          const items = await LearningProgressService.getMine();
+          const next: Record<string, ProgressStatus> = {};
+          items.forEach(item => {
+            next[item.taskId] = item.status || (item.completed ? 'COMPLETED' : 'NOT_STARTED');
+          });
+          setTaskProgress(next);
+        }
         showToast('SkillLoop data refreshed');
       })
       .catch((err) => showToast(err.message || 'Refresh failed'))
@@ -373,6 +399,7 @@ export default function App() {
         {activePage !== 'skyline' && activePage !== 'signin' && (
           <TopHeader
             activePage={activePage}
+            portalMode={portalMode}
             targetRole={targetRole}
             targetRoles={TARGET_ROLES}
             onSelectTargetRole={(role) => {
@@ -414,8 +441,18 @@ export default function App() {
                 onToggleTheme={handleToggleTheme}
                 onEnterWorkspace={(roleId) => {
                   if (roleId) handleSelectRoleById(roleId);
-                  if (!currentUser) setActivePage('signin');
-                  else setActivePage(currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF' ? 'analytics-hub' : 'trainee-hub');
+                  if (!currentUser) {
+                    setActivePage('signin');
+                  } else if (currentUser.role === 'EMPLOYER' || currentUser.role === 'MANAGER') {
+                    setPortalMode('employer');
+                    setActivePage('employer-hub');
+                  } else if (currentUser.role === 'ADMIN' || currentUser.role === 'INSTITUTE_STAFF') {
+                    setPortalMode('admin');
+                    setActivePage('analytics-hub');
+                  } else {
+                    setPortalMode('trainee');
+                    setActivePage('trainee-hub');
+                  }
                 }}
                 onSelectRole={handleSelectRoleById}
                 readinessPercentage={realReadinessPercentage}
@@ -510,13 +547,18 @@ export default function App() {
             {activePage === 'resume-checker' && (
               <ResumeCheckerPage
                 savedResume={savedResume}
-                onResumeUpdated={() => refreshUserResumeAndProfile(currentUser)}
+                onResumeUpdated={(preserveGap) => {
+                  if (!preserveGap) setActiveRoleGap(null);
+                  refreshUserResumeAndProfile(currentUser);
+                }}
+                onGapAnalyzed={(gap) => setActiveRoleGap(gap)}
               />
             )}
 
             {activePage === 'outcomes-tracker' && (
               <OutcomesTrackerPage
                 currentUser={currentUser}
+                portalMode={portalMode}
                 onOpenLogin={() => setActivePage('signin')}
               />
             )}
@@ -524,6 +566,7 @@ export default function App() {
             {activePage === 'analytics-hub' && (
               <AnalyticsHubPage
                 currentUser={currentUser}
+                portalMode={portalMode}
                 onOpenLogin={() => setActivePage('signin')}
               />
             )}

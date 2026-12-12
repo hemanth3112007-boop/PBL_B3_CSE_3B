@@ -167,6 +167,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             </p>
           </div>
 
+          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
           <div className="pt-4 border-t border-white/10">
             <p className="text-[11px] text-neutral-400 mb-2.5 font-mono uppercase tracking-wider">
               1-Click Demo Profiles
@@ -188,6 +189,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               ))}
             </div>
           </div>
+          )}
         </div>
 
         {/* Right Panel: Sign In / New User Registration Form */}

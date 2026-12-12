@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -46,6 +46,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   const [fetchingRole, setFetchingRole] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const lastSavedRoleRef = useRef<{ key: string; targetRoleId: number } | null>(null);
 
   const traineeSkills = (savedResume?.extractedSkillsCsv || '')
     .split(',')
@@ -76,14 +77,29 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
     setExtracted(requiredSkills);
     setResult(gap);
     try {
-      const target = await PrivateExplorationService.createTargetRole({
-        companyName: meta.company || 'Target Company',
-        roleTitle: meta.roleTitle || 'Target Role',
-        jobDescriptionText: meta.jobDescriptionText,
-        requiredSkills,
-        sourceUrl: meta.sourceUrl,
-      });
-      const exp = await PrivateExplorationService.analyzeRole(target.id);
+      const normalizedKey = [
+        (meta.company || 'Target Company').trim().toLowerCase(),
+        (meta.roleTitle || 'Target Role').trim().toLowerCase(),
+        [...requiredSkills].map((s) => s.trim().toLowerCase()).sort().join(','),
+      ].join('|');
+
+      let targetRoleId = lastSavedRoleRef.current?.key === normalizedKey
+        ? lastSavedRoleRef.current.targetRoleId
+        : null;
+
+      if (!targetRoleId) {
+        const target = await PrivateExplorationService.createTargetRole({
+          companyName: meta.company || 'Target Company',
+          roleTitle: meta.roleTitle || 'Target Role',
+          jobDescriptionText: meta.jobDescriptionText,
+          requiredSkills,
+          sourceUrl: meta.sourceUrl,
+        });
+        targetRoleId = target.id;
+        lastSavedRoleRef.current = { key: normalizedKey, targetRoleId };
+      }
+
+      const exp = await PrivateExplorationService.analyzeRole(targetRoleId);
       setPrivateExploration(exp);
     } catch {
       // Non-employee roles or unauthenticated sessions skip private exploration persistence
@@ -143,6 +159,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
       setJdText(found.rawJobDescription || '');
       setCompanyIntel(null);
       setResult(null);
+      setPrivateExploration(null);
     }
   };
 
@@ -267,6 +284,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
             onChange={(event) => {
               setJdText(event.target.value);
               setResult(null);
+              setPrivateExploration(null);
             }}
             placeholder="Paste the role requirements here, or use the Company & Role fetcher above..."
             className="h-64 w-full resize-y rounded-xl border border-white/10 bg-[#141414] p-4 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
@@ -345,7 +363,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
             {privateExploration && (
               <div className="mt-4 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between text-sky-300 font-semibold">
-                  <span>Private Career Exploration Saved (Invisible to Employers)</span>
+                  <span>Private Career Exploration (Saved Claims Readiness · Invisible to Employers)</span>
                   {privateExploration.stale && <span className="text-amber-300">Stale — re-run recommended</span>}
                 </div>
                 <div className="font-mono text-neutral-300">Formula: {privateExploration.readinessFormula}</div>

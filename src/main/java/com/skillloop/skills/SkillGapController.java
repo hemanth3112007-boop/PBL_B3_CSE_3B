@@ -60,21 +60,33 @@ public class SkillGapController {
     public ResponseEntity<ApiResponse<SkillDtos.InstantGapResponse>> instantGapAnalysis(
             @RequestBody InstantGapRequest request) {
 
-        Set<String> traineeSet = request.traineeSkills().stream()
-                .map(String::toLowerCase).collect(Collectors.toSet());
-        Set<String> requiredSet = request.requiredSkills().stream()
-                .map(String::toLowerCase).collect(Collectors.toSet());
+        List<String> safeTrainee = request != null && request.traineeSkills() != null ? request.traineeSkills() : List.of();
+        List<String> safeRequired = request != null && request.requiredSkills() != null ? request.requiredSkills() : List.of();
 
-        List<String> matched = request.requiredSkills().stream()
-                .filter(s -> traineeSet.contains(s.toLowerCase()))
+        Set<String> traineeSet = safeTrainee.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(s -> s.trim().toLowerCase())
+                .collect(Collectors.toSet());
+
+        java.util.Map<String, String> uniqueRequired = new java.util.LinkedHashMap<>();
+        for (String s : safeRequired) {
+            if (s != null && !s.isBlank()) {
+                uniqueRequired.putIfAbsent(s.trim().toLowerCase(), s.trim());
+            }
+        }
+
+        List<String> matched = uniqueRequired.entrySet().stream()
+                .filter(e -> traineeSet.contains(e.getKey()))
+                .map(java.util.Map.Entry::getValue)
                 .collect(Collectors.toList());
 
-        List<String> missing = request.requiredSkills().stream()
-                .filter(s -> !traineeSet.contains(s.toLowerCase()))
+        List<String> missing = uniqueRequired.entrySet().stream()
+                .filter(e -> !traineeSet.contains(e.getKey()))
+                .map(java.util.Map.Entry::getValue)
                 .collect(Collectors.toList());
 
-        double matchPct = requiredSet.isEmpty() ? 0.0
-                : Math.round((matched.size() * 100.0 / requiredSet.size()) * 10.0) / 10.0;
+        double matchPct = uniqueRequired.isEmpty() ? 0.0
+                : Math.round((matched.size() * 100.0 / uniqueRequired.size()) * 10.0) / 10.0;
 
         String level = matchPct >= 80 ? "HIGH_MATCH" : matchPct >= 50 ? "MODERATE_MATCH" : "CRITICAL_GAP";
 

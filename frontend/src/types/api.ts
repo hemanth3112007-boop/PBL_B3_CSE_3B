@@ -716,3 +716,47 @@ export interface AuditEventView {
   details: string;
   timestamp: string;
 }
+
+export type DefenseStatus = 'IN_PROGRESS' | 'NEEDS_STUDY' | 'PASSED' | 'PROMOTED';
+
+export interface DefenseQuestion {
+  id: string;
+  category: string;
+  injectedFault: string;
+  prompt: string;
+  expectedSignals: string[];
+}
+
+export interface DefenseAnswerItem {
+  questionId: string;
+  answer: string;
+}
+
+export interface DefenseQuestionFeedback {
+  questionId: string;
+  score: number;
+  passed: boolean;
+  feedback: string;
+}
+
+export interface DefenseSessionView {
+  id: number;
+  skillClaimId?: number;
+  skillName: string;
+  workTitle: string;
+  artifactSnippet: string;
+  artifactUrl?: string;
+  aiAssistedDisclosure: boolean;
+  status: DefenseStatus;
+  questions: DefenseQuestion[];
+  answers: DefenseAnswerItem[];
+  questionFeedback: DefenseQuestionFeedback[];
+  comprehensionScore?: number;
+  socraticFeedback?: string;
+  evaluatorProvider?: string;
+  promotedEvidenceId?: number;
+  employerVisible: boolean;
+  createdAt: string;
+  evaluatedAt?: string;
+  promotedAt?: string;
+}

@@ -43,6 +43,8 @@ import {
   AuditEventView,
   BenchOverviewView,
   SoftLockView,
+  DefenseSessionView,
+  DefenseAnswerItem,
 } from '../types/api';
 import {
   normalizeAssessment,
@@ -640,6 +642,36 @@ export const BenchService = {
   },
   sweepExpiredSoftLocks(): Promise<{ sweptCount: number; sweptAt: string }> {
     return apiRequest<{ sweptCount: number; sweptAt: string }>('/staffing/bench/soft-locks/sweep-expired', {
+      method: 'POST',
+    });
+  },
+};
+
+export const DefenseGateService = {
+  listMySessions(): Promise<DefenseSessionView[]> {
+    return apiRequest<DefenseSessionView[]>('/private-defense/sessions');
+  },
+  startSession(payload: {
+    skillClaimId?: number;
+    skillName: string;
+    workTitle: string;
+    artifactSnippet: string;
+    artifactUrl?: string;
+    aiAssistedDisclosure?: boolean;
+  }): Promise<DefenseSessionView> {
+    return apiRequest<DefenseSessionView>('/private-defense/sessions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  submitAnswers(sessionId: number, answers: DefenseAnswerItem[]): Promise<DefenseSessionView> {
+    return apiRequest<DefenseSessionView>(`/private-defense/sessions/${sessionId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    });
+  },
+  promoteSession(sessionId: number): Promise<DefenseSessionView> {
+    return apiRequest<DefenseSessionView>(`/private-defense/sessions/${sessionId}/promote`, {
       method: 'POST',
     });
   },

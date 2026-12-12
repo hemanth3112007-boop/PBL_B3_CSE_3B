@@ -1,5 +1,6 @@
 package com.skillloop.staffing;
 
+import com.skillloop.claims.ClaimEnums;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -51,9 +52,27 @@ public class BenchDtos {
 
     public static class ReleaseAllocationRequest {
         private String reason;
+        private List<String> deliveredSkills;
+        private String deliverableSummary;
+        private String artifactUrl;
+
         public String getReason() { return reason; }
         public void setReason(String reason) { this.reason = reason; }
+        public List<String> getDeliveredSkills() { return deliveredSkills; }
+        public void setDeliveredSkills(List<String> deliveredSkills) { this.deliveredSkills = deliveredSkills; }
+        public String getDeliverableSummary() { return deliverableSummary; }
+        public void setDeliverableSummary(String deliverableSummary) { this.deliverableSummary = deliverableSummary; }
+        public String getArtifactUrl() { return artifactUrl; }
+        public void setArtifactUrl(String artifactUrl) { this.artifactUrl = artifactUrl; }
     }
+
+    public record SkillFreshnessBadge(
+            String skillName,
+            ClaimEnums.VerificationDepth verificationDepth,
+            ClaimEnums.FreshnessBand freshnessBand,
+            long daysSinceVerified,
+            String lastArtifactSummary
+    ) {}
 
     public record ActiveAllocationSlot(
             Long assignmentId, Long projectRoleId, String projectName, String roleTitle,
@@ -67,7 +86,9 @@ public class BenchDtos {
             int activeAssignedPercent, int softLockedPercent, int remainingCapacityPercent,
             int freeCapacityPercent, BenchStatus benchStatus, FrictionBucket frictionBucket,
             long daysOnBench, LocalDate nextRollOffDate, Long daysUntilRollOff,
-            int activeTrainingCount, List<String> employerVisibleSkills,
+            int activeTrainingCount, int dormantSkillsCount,
+            List<String> employerVisibleSkills,
+            List<SkillFreshnessBadge> skillFreshness,
             List<ActiveAllocationSlot> activeAllocations
     ) {}
 
@@ -81,7 +102,8 @@ public class BenchDtos {
     public record BenchOverviewView(
             int totalOrgEmployees, int fullyBenchedCount, int partialCapacityCount,
             int rollingOffSoonCount, int activeSoftLocksCount, int expiredSoftLocksCount,
-            long totalHoldDragDays, Map<String, Integer> frictionBreakdown,
+            long totalHoldDragDays, int totalDormantSkillsCount,
+            Map<String, Integer> frictionBreakdown,
             List<BenchEmployeeRow> roster, List<SoftLockView> softLocks
     ) {}
 

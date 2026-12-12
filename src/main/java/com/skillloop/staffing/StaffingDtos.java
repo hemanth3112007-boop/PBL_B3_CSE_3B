@@ -175,7 +175,10 @@ public class StaffingDtos {
             String skillName,
             ClaimEnums.VerificationStatus verificationStatus,
             ClaimEnums.ClaimSource source,
-            String evidenceQuote
+            String evidenceQuote,
+            ClaimEnums.VerificationDepth verificationDepth,
+            ClaimEnums.FreshnessBand freshnessBand,
+            long daysSinceVerified
     ) {}
 
     public record CandidateComparisonRow(

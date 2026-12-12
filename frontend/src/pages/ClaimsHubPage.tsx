@@ -10,10 +10,11 @@ import {
   GraduationCap,
   AlertCircle,
 } from 'lucide-react';
-import { ClaimsService, StaffingService } from '../services/modules';
+import { ClaimsService, DefenseGateService, StaffingService } from '../services/modules';
 import {
   AssignedTrainingView,
   ContactProvenance,
+  DefenseSessionView,
   SkillClaimView,
   VerificationRequestView,
 } from '../types/api';
@@ -23,11 +24,22 @@ interface ClaimsHubPageProps {
 }
 
 export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => {
+  const [activeTab, setActiveTab] = useState<'claims' | 'defense'>('claims');
   const [claims, setClaims] = useState<SkillClaimView[]>([]);
   const [verifications, setVerifications] = useState<VerificationRequestView[]>([]);
   const [trainings, setTrainings] = useState<AssignedTrainingView[]>([]);
+  const [defenseSessions, setDefenseSessions] = useState<DefenseSessionView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [defClaimId, setDefClaimId] = useState<string>('');
+  const [defSkillName, setDefSkillName] = useState('');
+  const [defWorkTitle, setDefWorkTitle] = useState('');
+  const [defSnippet, setDefSnippet] = useState('');
+  const [defUrl, setDefUrl] = useState('');
+  const [defAiAssisted, setDefAiAssisted] = useState(true);
+  const [defBusy, setDefBusy] = useState(false);
+  const [answersBySession, setAnswersBySession] = useState<Record<number, Record<string, string>>>({});
 
   const [newSkill, setNewSkill] = useState('');
   const [newProficiency, setNewProficiency] = useState<'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'>('INTERMEDIATE');
@@ -52,14 +64,16 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
     setLoading(true);
     setError(null);
     try {
-      const [c, v, t] = await Promise.all([
+      const [c, v, t, d] = await Promise.all([
         ClaimsService.getMyClaims(),
         ClaimsService.getMyVerifications(),
         StaffingService.getMyTrainings(),
+        DefenseGateService.listMySessions().catch(() => []),
       ]);
       setClaims(c || []);
       setVerifications(v || []);
       setTrainings(t || []);
+      setDefenseSessions(d || []);
     } catch (e: any) {
       if (e?.status === 404) {
         setClaims([]);
@@ -183,6 +197,72 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
     }
   };
 
+  const handleStartDefense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosenClaim = claims.find((c) => String(c.id) === defClaimId);
+    const skillName = chosenClaim ? chosenClaim.skillName : defSkillName.trim();
+    if (!skillName || !defWorkTitle.trim() || defSnippet.trim().length < 20) {
+      onShowToast?.('Provide a skill, work title, and at least 20 chars of code/PR/architecture context');
+      return;
+    }
+    setDefBusy(true);
+    try {
+      await DefenseGateService.startSession({
+        skillClaimId: chosenClaim ? chosenClaim.id : undefined,
+        skillName,
+        workTitle: defWorkTitle.trim(),
+        artifactSnippet: defSnippet.trim(),
+        artifactUrl: defUrl.trim() || undefined,
+        aiAssistedDisclosure: defAiAssisted,
+      });
+      setDefWorkTitle('');
+      setDefSnippet('');
+      setDefUrl('');
+      onShowToast?.('Private fault-injection challenges generated (invisible to employers)');
+      await loadAll();
+    } catch (err: any) {
+      onShowToast?.(err?.message || 'Failed to start defense session');
+    } finally {
+      setDefBusy(false);
+    }
+  };
+
+  const handleSubmitDefense = async (session: DefenseSessionView) => {
+    const map = answersBySession[session.id] || {};
+    const answers = session.questions.map((q) => ({
+      questionId: q.id,
+      answer: (map[q.id] || '').trim(),
+    }));
+    if (answers.some((a) => !a.answer)) {
+      onShowToast?.('Answer all 3 fault-injection defense questions before submitting');
+      return;
+    }
+    setDefBusy(true);
+    try {
+      const updated = await DefenseGateService.submitAnswers(session.id, answers);
+      onShowToast?.(
+        updated.status === 'PASSED'
+          ? `Defense PASSED (${updated.comprehensionScore}%) - ready to promote if you choose`
+          : `Private feedback ready (${updated.comprehensionScore}%) - remains invisible to employers`
+      );
+      await loadAll();
+    } catch (err: any) {
+      onShowToast?.(err?.message || 'Failed to evaluate defense answers');
+    } finally {
+      setDefBusy(false);
+    }
+  };
+
+  const handlePromoteDefense = async (sessionId: number) => {
+    try {
+      await DefenseGateService.promoteSession(sessionId);
+      onShowToast?.('Defense proof promoted as employer-visible ASSESSMENT evidence (human review required)');
+      await loadAll();
+    } catch (err: any) {
+      onShowToast?.(err?.message || 'Could not promote defense session');
+    }
+  };
+
   const handleSubmitTrainingEvidence = async (trainingId: number) => {
     const title = evidenceTitleByTraining[trainingId]?.trim();
     if (!title) {
@@ -201,12 +281,218 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-6">
-        <h1 className="text-xl font-bold text-white">Claims, Evidence & Assigned Training</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Every skill claim starts <span className="text-amber-300 font-medium">PRIVATE</span>. Only claims you explicitly submit become visible to employers.
-        </p>
+      <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-white">Claims, Evidence & Defense-of-Work Gate</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Every skill claim and comprehension drill starts <span className="text-amber-300 font-medium">PRIVATE</span>. Failed drills never cross to employers.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('claims')}
+            className={`rounded-xl px-4 py-2 text-xs font-semibold ${
+              activeTab === 'claims'
+                ? 'bg-sky-500 text-slate-950'
+                : 'border border-white/10 bg-slate-950 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            Claims & Training ({claims.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('defense')}
+            className={`rounded-xl px-4 py-2 text-xs font-semibold ${
+              activeTab === 'defense'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'border border-white/10 bg-slate-950 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            Private Defense-of-Work Gate ({defenseSessions.length})
+          </button>
+        </div>
       </div>
+
+      {activeTab === 'defense' && (
+        <div className="space-y-6">
+          <form onSubmit={handleStartDefense} className="rounded-2xl border border-emerald-500/30 bg-slate-900/60 p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-white">
+                Start Private Fault-Injection Defense (Claude/AI-Assisted Work Welcome)
+              </div>
+              <span className="rounded bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-mono text-amber-300">
+                STRICTLY PRIVATE SANDBOX (403 TO EMPLOYERS)
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Paste a code snippet, PR diff, or architecture summary you built (even using Claude Code). You will face 3 production fault-injection challenges. Failed runs stay private; only a PASSED run you explicitly promote becomes employer-visible evidence.
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <select
+                value={defClaimId}
+                onChange={(e) => {
+                  setDefClaimId(e.target.value);
+                  const found = claims.find((c) => String(c.id) === e.target.value);
+                  if (found) setDefSkillName(found.skillName);
+                }}
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+              >
+                <option value="">Link to existing skill claim (optional)...</option>
+                {claims.map((c) => (
+                  <option key={c.id} value={String(c.id)}>{c.skillName} ({c.freshnessBand || 'HOT'})</option>
+                ))}
+              </select>
+              <input
+                value={defSkillName}
+                onChange={(e) => setDefSkillName(e.target.value)}
+                placeholder="Skill to defend (e.g. PostgreSQL, Spring Boot, React)"
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+                required={!defClaimId}
+              />
+              <input
+                value={defWorkTitle}
+                onChange={(e) => setDefWorkTitle(e.target.value)}
+                placeholder="Work / PR title (e.g. Payments Ledger PR #42)"
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+                required
+              />
+            </div>
+            <textarea
+              rows={4}
+              value={defSnippet}
+              onChange={(e) => setDefSnippet(e.target.value)}
+              placeholder="Paste the code, SQL query, PR diff, or architecture invariants you want to defend..."
+              className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs font-mono text-white"
+              required
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <input
+                value={defUrl}
+                onChange={(e) => setDefUrl(e.target.value)}
+                placeholder="Optional PR / repo link (https://github.com/...)"
+                className="flex-1 min-w-[220px] rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white"
+              />
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={defAiAssisted} onChange={(e) => setDefAiAssisted(e.target.checked)} />
+                <span>AI coding assistant (e.g. Claude Code) used during authoring</span>
+              </label>
+              <button
+                type="submit"
+                disabled={defBusy}
+                className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                Generate 3 Fault-Injection Challenges
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-4">
+            {defenseSessions.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-6 text-sm text-slate-400">
+                No private defense sessions yet. Submit a recent code snippet or PR above to test your production debugging readiness safely.
+              </div>
+            ) : (
+              defenseSessions.map((s) => (
+                <div key={s.id} className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-white">
+                        {s.workTitle} - <span className="text-sky-300">{s.skillName}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Provider: {s.evaluatorProvider} | {s.employerVisible ? 'PROMOTED TO EMPLOYER EVIDENCE' : 'PRIVATE (INVISIBLE TO EMPLOYERS)'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {s.comprehensionScore !== undefined && s.comprehensionScore !== null && (
+                        <span className="rounded bg-white/10 px-2.5 py-1 text-xs font-mono font-semibold text-white">
+                          Score: {s.comprehensionScore}%
+                        </span>
+                      )}
+                      <span className={`rounded px-2.5 py-1 text-xs font-mono font-semibold ${
+                        s.status === 'PROMOTED' || s.status === 'PASSED'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : s.status === 'NEEDS_STUDY'
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-sky-500/20 text-sky-300'
+                      }`}>
+                        {s.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {s.questions.map((q) => {
+                      const savedAns = s.answers?.find((a) => a.questionId === q.id)?.answer;
+                      const fb = s.questionFeedback?.find((f) => f.questionId === q.id);
+                      const draftVal = answersBySession[s.id]?.[q.id] ?? savedAns ?? '';
+                      return (
+                        <div key={q.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-3.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold text-amber-300">{q.id} [{q.category}] - Fault: {q.injectedFault}</span>
+                            {fb && (
+                              <span className={`font-mono ${fb.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
+                                {fb.score}% ({fb.passed ? 'PASS' : 'STUDY'})
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-200">{q.prompt}</p>
+                          <textarea
+                            rows={2}
+                            disabled={s.status === 'PROMOTED'}
+                            value={draftVal}
+                            onChange={(e) =>
+                              setAnswersBySession((prev) => ({
+                                ...prev,
+                                [s.id]: { ...(prev[s.id] || {}), [q.id]: e.target.value },
+                              }))
+                            }
+                            placeholder="Explain the root cause, blast radius, and concrete fix in your own words..."
+                            className="w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white disabled:opacity-60"
+                          />
+                          {fb && <div className="text-[11px] text-slate-400">{fb.feedback}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {s.socraticFeedback && (
+                    <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3 text-xs text-slate-300">
+                      {s.socraticFeedback}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    {s.status !== 'PROMOTED' && (
+                      <button
+                        type="button"
+                        disabled={defBusy}
+                        onClick={() => handleSubmitDefense(s)}
+                        className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                      >
+                        {s.status === 'IN_PROGRESS' ? 'Submit Defense for Private Grading' : 'Re-submit Improved Defense'}
+                      </button>
+                    )}
+                    {s.status === 'PASSED' && (
+                      <button
+                        type="button"
+                        onClick={() => handlePromoteDefense(s.id)}
+                        className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                      >
+                        Promote Proof to Employer-Visible Evidence (Consent Gate)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'claims' && (
+        <div className="space-y-6">
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
@@ -361,6 +647,17 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
                     className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Send className="h-3.5 w-3.5" /> Request Verification
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDefClaimId(String(c.id));
+                      setDefSkillName(c.skillName);
+                      setActiveTab('defense');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-purple-500/20 px-3 py-1.5 text-xs font-medium text-purple-300 hover:bg-purple-500/30"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> Defend Skill
                   </button>
                   <button
                     type="button"
@@ -596,6 +893,8 @@ export const ClaimsHubPage: React.FC<ClaimsHubPageProps> = ({ onShowToast }) => 
           </div>
         ))}
       </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -3,11 +3,17 @@ package com.skillloop.staffing;
 import com.skillloop.audit.AuditService;
 import com.skillloop.auth.Role;
 import com.skillloop.auth.User;
+import com.skillloop.claims.ClaimAndVerificationService;
 import com.skillloop.claims.ClaimEnums;
+import com.skillloop.claims.Evidence;
+import com.skillloop.claims.EvidenceRepository;
 import com.skillloop.claims.SkillClaim;
 import com.skillloop.claims.SkillClaimRepository;
 import com.skillloop.common.ResourceNotFoundException;
 import com.skillloop.org.MembershipRepository;
+import com.skillloop.skills.Skill;
+import com.skillloop.skills.SkillEnums;
+import com.skillloop.skills.SkillRepository;
 import com.skillloop.training.Trainee;
 import com.skillloop.training.TraineeRepository;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,12 +31,15 @@ public class BenchService {
 
     public static final int MAX_SOFT_LOCK_DAYS = 14;
     public static final int ROLL_OFF_HORIZON_DAYS = 30;
+    public static final int MAX_ROLLOFF_SKILLS = 5;
 
     private final AssignmentRepository assignmentRepository;
     private final AssignedTrainingRepository assignedTrainingRepository;
     private final ProjectRoleRepository projectRoleRepository;
     private final TraineeRepository traineeRepository;
     private final SkillClaimRepository skillClaimRepository;
+    private final SkillRepository skillRepository;
+    private final EvidenceRepository evidenceRepository;
     private final MembershipRepository membershipRepository;
     private final AuditService auditService;
 
@@ -40,6 +49,8 @@ public class BenchService {
             ProjectRoleRepository projectRoleRepository,
             TraineeRepository traineeRepository,
             SkillClaimRepository skillClaimRepository,
+            SkillRepository skillRepository,
+            EvidenceRepository evidenceRepository,
             MembershipRepository membershipRepository,
             AuditService auditService) {
         this.assignmentRepository = assignmentRepository;
@@ -47,6 +58,8 @@ public class BenchService {
         this.projectRoleRepository = projectRoleRepository;
         this.traineeRepository = traineeRepository;
         this.skillClaimRepository = skillClaimRepository;
+        this.skillRepository = skillRepository;
+        this.evidenceRepository = evidenceRepository;
         this.membershipRepository = membershipRepository;
         this.auditService = auditService;
     }
@@ -95,7 +108,7 @@ public class BenchService {
         List<BenchDtos.SoftLockView> softLocks = new ArrayList<>();
 
         int fullyBenched = 0, partialCapacity = 0, rollingOffSoon = 0;
-        int activeSoftLocksCount = 0, expiredSoftLocksCount = 0;
+        int activeSoftLocksCount = 0, expiredSoftLocksCount = 0, totalDormantSkills = 0;
         long totalHoldDragDays = 0;
 
         for (Trainee emp : employees) {
@@ -167,9 +180,26 @@ public class BenchService {
                             || t.getStatus() == AssignedTraining.TrainingStatus.EVIDENCE_SUBMITTED)
                     .count();
 
-            List<String> visibleSkills = skillClaimRepository
-                    .findByEmployeeIdAndVisibility(emp.getId(), ClaimEnums.VisibilityState.EMPLOYER_VISIBLE).stream()
-                    .map(c -> c.getSkill().getName()).distinct().sorted().toList();
+            List<SkillClaim> visibleClaims = skillClaimRepository
+                    .findByEmployeeIdAndVisibility(emp.getId(), ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
+
+            List<BenchDtos.SkillFreshnessBadge> freshnessBadges = visibleClaims.stream()
+                    .map(c -> new BenchDtos.SkillFreshnessBadge(
+                            c.getSkill().getName(),
+                            c.resolveEffectiveDepth(),
+                            c.computeFreshnessBand(now),
+                            c.computeDaysSinceVerified(now),
+                            c.getLastArtifactSummary()))
+                    .sorted(Comparator.comparing(BenchDtos.SkillFreshnessBadge::skillName))
+                    .toList();
+
+            int dormantCount = (int) freshnessBadges.stream()
+                    .filter(b -> b.freshnessBand() == ClaimEnums.FreshnessBand.DORMANT)
+                    .count();
+            totalDormantSkills += dormantCount;
+
+            List<String> visibleSkills = freshnessBadges.stream()
+                    .map(BenchDtos.SkillFreshnessBadge::skillName).distinct().toList();
 
             BenchDtos.BenchStatus benchStatus = (assignedPct == 0 && softLockedPct > 0) ? BenchDtos.BenchStatus.SOFT_LOCKED
                     : (assignedPct == 0) ? BenchDtos.BenchStatus.ON_BENCH
@@ -195,7 +225,7 @@ public class BenchService {
                     emp.getId(), emp.getFirstName() + " " + emp.getLastName(), emp.getDepartment(),
                     emp.getCurrentRole(), assignedPct, softLockedPct, remainingCap, freeCap,
                     benchStatus, bucket, daysOnBench, earliestRollOff, daysUntilRollOff,
-                    activeTrainingCount, visibleSkills, activeSlots));
+                    activeTrainingCount, dormantCount, visibleSkills, freshnessBadges, activeSlots));
         }
 
         roster.sort(Comparator.comparingInt(BenchDtos.BenchEmployeeRow::freeCapacityPercent).reversed()
@@ -205,7 +235,7 @@ public class BenchService {
 
         return new BenchDtos.BenchOverviewView(
                 employees.size(), fullyBenched, partialCapacity, rollingOffSoon,
-                activeSoftLocksCount, expiredSoftLocksCount, totalHoldDragDays,
+                activeSoftLocksCount, expiredSoftLocksCount, totalHoldDragDays, totalDormantSkills,
                 friction, roster, softLocks);
     }
 
@@ -307,20 +337,79 @@ public class BenchService {
     }
 
     @Transactional
-    public StaffingDtos.AssignmentView releaseAllocation(User manager, Long assignmentId, String reason) {
+    public StaffingDtos.AssignmentView releaseAllocation(User manager, Long assignmentId, BenchDtos.ReleaseAllocationRequest req) {
         Assignment a = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Assignment", assignmentId));
         assertProjectAccess(manager, a.getProjectRole().getProject());
         assertEmployeeOrgAccess(manager, a.getEmployee());
 
+        String artifactUrl = req != null ? req.getArtifactUrl() : null;
+        if (artifactUrl != null && !artifactUrl.isBlank()) {
+            String lowerUrl = artifactUrl.trim().toLowerCase();
+            if (lowerUrl.startsWith("javascript:") || lowerUrl.startsWith("data:") || lowerUrl.startsWith("vbscript:")
+                    || (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://") && !lowerUrl.startsWith("/"))) {
+                throw new IllegalArgumentException("Artifact URL must start with http://, https://, or /");
+            }
+        }
+
         LocalDateTime now = LocalDateTime.now();
+        boolean wasAssigned = a.getDecision() == Assignment.Decision.ASSIGNED;
         a.setReleasedAt(now);
-        if (a.getDecision() == Assignment.Decision.ASSIGNED) {
+        if (wasAssigned) {
             a.setDecision(Assignment.Decision.COMPLETED);
             a.setEndDate(LocalDate.now());
         }
+        String reason = req != null ? req.getReason() : null;
         if (reason != null && !reason.isBlank()) a.setHoldReason(reason.trim());
         Assignment saved = assignmentRepository.save(a);
+
+        List<String> delivered = (req != null && req.getDeliveredSkills() != null)
+                ? req.getDeliveredSkills().stream().filter(s -> s != null && !s.isBlank()).map(String::trim).distinct().limit(MAX_ROLLOFF_SKILLS).toList()
+                : List.of();
+        if (wasAssigned && !delivered.isEmpty()) {
+            String summary = (req.getDeliverableSummary() != null && !req.getDeliverableSummary().isBlank())
+                    ? req.getDeliverableSummary().trim()
+                    : "Delivered on " + a.getProjectRole().getProject().getName() + " (" + a.getProjectRole().getTitle() + ")";
+            if (summary.length() > 400) summary = summary.substring(0, 400);
+
+            for (String skillName : delivered) {
+                String key = ClaimAndVerificationService.normalizeSkillKey(skillName);
+                Skill skill = skillRepository.findByNormalizedKeyIgnoreCase(key)
+                        .or(() -> skillRepository.findByNameIgnoreCase(skillName))
+                        .orElseGet(() -> skillRepository.save(
+                                new Skill(skillName, SkillEnums.SkillCategory.TECHNICAL, "Captured via project roll-off delivery")
+                        ));
+                SkillClaim claim = skillClaimRepository.findByEmployeeIdAndSkillId(a.getEmployee().getId(), skill.getId())
+                        .orElseGet(() -> new SkillClaim(
+                                a.getEmployee(),
+                                skill,
+                                ClaimEnums.ClaimSource.PROJECT_OUTCOME,
+                                SkillEnums.ProficiencyLevel.INTERMEDIATE,
+                                ClaimEnums.VisibilityState.EMPLOYER_VISIBLE
+                        ));
+                claim.setSource(ClaimEnums.ClaimSource.PROJECT_OUTCOME);
+                claim.setVisibility(ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
+                claim.setVerificationStatus(ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED);
+                claim.setVerificationDepth(ClaimEnums.VerificationDepth.PROJECT_DELIVERED);
+                claim.setLastVerifiedAt(now);
+                claim.setLastArtifactSummary(summary);
+                claim.setEvidenceQuote(summary);
+                claim.setUpdatedAt(now);
+                SkillClaim savedClaim = skillClaimRepository.save(claim);
+
+                Evidence ev = new Evidence(
+                        a.getEmployee(),
+                        savedClaim,
+                        ClaimEnums.EvidenceType.PROJECT_DELIVERABLE,
+                        a.getProjectRole().getProject().getName() + " Roll-Off: " + skill.getName(),
+                        artifactUrl != null && !artifactUrl.isBlank() ? artifactUrl.trim() : summary,
+                        ClaimEnums.VisibilityState.EMPLOYER_VISIBLE
+                );
+                evidenceRepository.save(ev);
+            }
+            auditService.log(a.getEmployee().getId(), "Assignment", saved.getId(), "ROLLOFF_CAPABILITY_CAPTURE",
+                    "Captured delivered skills [" + String.join(", ", delivered) + "] on roll-off from " + a.getProjectRole().getProject().getName());
+        }
 
         auditService.log(a.getEmployee().getId(), "Assignment", saved.getId(), "RELEASE_ALLOCATION",
                 "Manager " + manager.getUsername() + " released allocation on role " + a.getProjectRole().getTitle());

@@ -148,6 +148,22 @@ public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvide
         return fallback.explainGap(claims, role);
     }
 
+    public Optional<String> generateStructuredJson(String prompt) {
+        if (apiKey.isBlank() || prompt == null || prompt.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(callGeminiJson(prompt));
+        } catch (Exception e) {
+            log.warn("Gemini structured JSON call failed, caller will use fallback: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public String getModelName() {
+        return MODEL_NAME;
+    }
+
     private String callGeminiJson(String prompt) throws Exception {
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL_NAME + ":generateContent";
         Map<String, Object> body = Map.of(

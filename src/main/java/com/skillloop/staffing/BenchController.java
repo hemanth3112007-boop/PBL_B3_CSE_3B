@@ -53,8 +53,7 @@ public class BenchController {
             Authentication auth, @PathVariable Long assignmentId,
             @RequestBody(required = false) BenchDtos.ReleaseAllocationRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Allocation released back to bench",
-                benchService.releaseAllocation((User) auth.getPrincipal(), assignmentId,
-                        request != null ? request.getReason() : null)));
+                benchService.releaseAllocation((User) auth.getPrincipal(), assignmentId, request)));
     }
 
     @PostMapping("/soft-locks/sweep-expired")

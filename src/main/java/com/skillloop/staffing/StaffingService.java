@@ -215,14 +215,22 @@ public class StaffingService {
                 if (claim == null) {
                     missing.add(reqSkill.getName());
                 } else {
+                    LocalDateTime evalNow = LocalDateTime.now();
+                    ClaimEnums.FreshnessBand freshness = claim.computeFreshnessBand(evalNow);
+                    long daysSince = claim.computeDaysSinceVerified(evalNow);
+                    ClaimEnums.VerificationDepth depth = claim.resolveEffectiveDepth();
                     StaffingDtos.RequirementEvidence ev = new StaffingDtos.RequirementEvidence(
                             reqSkill.getName(),
                             claim.getVerificationStatus(),
                             claim.getSource(),
-                            claim.getEvidenceQuote() != null ? claim.getEvidenceQuote() : "Employer-visible claim"
+                            claim.getEvidenceQuote() != null ? claim.getEvidenceQuote() : "Employer-visible claim",
+                            depth,
+                            freshness,
+                            daysSince
                     );
-                    if (claim.getVerificationStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
-                            || claim.getVerificationStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED) {
+                    boolean verified = claim.getVerificationStatus() == ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED
+                            || claim.getVerificationStatus() == ClaimEnums.VerificationStatus.INDEPENDENTLY_CORROBORATED;
+                    if (verified && freshness != ClaimEnums.FreshnessBand.DORMANT) {
                         matched.add(ev);
                     } else {
                         uncertain.add(ev);
@@ -397,8 +405,14 @@ public class StaffingService {
             claim.setSource(ClaimEnums.ClaimSource.COURSE_COMPLETION);
             claim.setVisibility(ClaimEnums.VisibilityState.EMPLOYER_VISIBLE);
             claim.setVerificationStatus(ClaimEnums.VerificationStatus.EMPLOYER_CONFIRMED);
+            if (claim.getVerificationDepth() != ClaimEnums.VerificationDepth.PROJECT_DELIVERED) {
+                claim.setVerificationDepth(ClaimEnums.VerificationDepth.TRAINING_VERIFIED);
+            }
+            LocalDateTime verifiedNow = LocalDateTime.now();
+            claim.setLastVerifiedAt(verifiedNow);
+            claim.setLastArtifactSummary("Approved training: " + training.getSubmittedEvidenceTitle());
             claim.setEvidenceQuote("Approved training evidence: " + training.getSubmittedEvidenceTitle());
-            claim.setUpdatedAt(LocalDateTime.now());
+            claim.setUpdatedAt(verifiedNow);
             skillClaimRepository.save(claim);
         }
 

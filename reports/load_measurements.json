@@ -1,0 +1,46 @@
+{
+  "generatedAtUtc": "2026-12-12T13:04:47.841042+00:00",
+  "baseUrl": "http://localhost:8080",
+  "scenarios": [
+    {
+      "scenario": "Steady 10-Client Mixed API Load (330 tx)",
+      "concurrentClients": 10,
+      "totalRequests": 330,
+      "http200Count": 330,
+      "errorCount": 0,
+      "statusBreakdown": {
+        "200": 330
+      },
+      "elapsedSeconds": 1.048,
+      "throughputReqPerSec": 314.76,
+      "latencyMs": {
+        "min": 5.2,
+        "mean": 26.33,
+        "p50": 24.96,
+        "p95": 50.19,
+        "p99": 114.85,
+        "max": 138.11
+      }
+    },
+    {
+      "scenario": "Burst 50-Client Concurrent API Load (250 tx)",
+      "concurrentClients": 50,
+      "totalRequests": 250,
+      "http200Count": 250,
+      "errorCount": 0,
+      "statusBreakdown": {
+        "200": 250
+      },
+      "elapsedSeconds": 0.846,
+      "throughputReqPerSec": 295.45,
+      "latencyMs": {
+        "min": 7.21,
+        "mean": 81.7,
+        "p50": 60.97,
+        "p95": 264.2,
+        "p99": 343.59,
+        "max": 384.79
+      }
+    }
+  ]
+}

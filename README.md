@@ -3,7 +3,7 @@
 > **PBL Project Work (`BCS306`) — Group B3**  
 > **Department of Computer Science & Engineering, Section CSE-3B**  
 > **Dayananda Sagar Academy of Technology and Management (DSATM), Bengaluru**  
-> **Project Guide:** Mr. Jyothis K P
+> **Project Guide:** Dr. Jyothis K P
 
 ---
 
@@ -158,3 +158,20 @@ npm run build
 In local development (non-`postgres` profiles with `skillloop.seed.enabled=true`), `DataInitializer` seeds **clearly labelled synthetic demonstration data** (`demoData = true`), including demo user accounts, organizations (`DSATM Skills Academy` and `TCS Enterprise`), memberships, trainees/employees, job postings, follow-ups, and curriculum recommendations.
 
 Demo credentials are not published in this README; see `DEMO_CREDENTIALS.local.md` in local development or click **New User (Register)** on `/signin` to create a brand-new blank account.
+
+## Reproducibility & Verification
+
+- **Requirements:** Java 21 LTS, Node.js >=20.19 (or >=22.12) for Vite 8 frontend builds, Python 3.10+ for benchmark scripts.
+- **Automated Test Suite (45 JUnit 5 tests):**
+```bash
+./mvnw test
+```
+- **Frontend Typecheck & Production Build:**
+```bash
+cd frontend && npm ci --legacy-peer-deps && npm run lint && npm run build
+```
+- **Live Functional, Security & Load Benchmarks (with server running on :8080):**
+```bash
+python reports/measure_results.py
+python reports/measure_load.py
+```

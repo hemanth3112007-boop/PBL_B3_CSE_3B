@@ -1,0 +1,221 @@
+{
+  "generatedAtUtc": "2026-12-12T13:04:44.923825+00:00",
+  "baseUrl": "http://localhost:8080",
+  "totalChecks": 15,
+  "passedChecks": 15,
+  "failedChecks": 0,
+  "seededAnalyticsSnapshot": {
+    "totalTrainees": 105,
+    "totalCompleted": 105,
+    "totalEmployed": 53,
+    "totalSelfEmployed": 10,
+    "totalApprenticeship": 10,
+    "totalFurtherEducation": 10,
+    "totalUnemployed": 10,
+    "totalOutcomeUnknown": 10,
+    "positiveOutcomeRate": 78.5,
+    "rawPlacementRate": 69.5,
+    "verificationRate": 35.0,
+    "activeCoursesCount": 4,
+    "activeJobOpeningsCount": 6,
+    "totalRecommendationsCount": 4
+  },
+  "checks": [
+    {
+      "name": "Unified SPA Root Entry",
+      "method": "GET",
+      "path": "/",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 151.98
+    },
+    {
+      "name": "Actuator Health Endpoint",
+      "method": "GET",
+      "path": "/actuator/health",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 18.08,
+      "details": {
+        "status": "UP"
+      }
+    },
+    {
+      "name": "Unauthenticated /api/auth/me -> 401",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "passed": true,
+      "latencyMs": 24.44
+    },
+    {
+      "name": "Institute Analytics Overview",
+      "method": "GET",
+      "path": "/api/analytics/overview",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 386.35,
+      "details": {
+        "totalTrainees": 105,
+        "positiveOutcomeRate": 78.5,
+        "rawPlacementRate": 69.5,
+        "verificationRate": 35.0,
+        "activeCoursesCount": 4,
+        "activeJobOpeningsCount": 6,
+        "totalRecommendationsCount": 4
+      }
+    },
+    {
+      "name": "Privacy: Employer blocked from private roles",
+      "method": "GET",
+      "path": "/api/private-exploration/target-roles",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "latencyMs": 67.09
+    },
+    {
+      "name": "Privacy: Employer blocked from learning progress",
+      "method": "GET",
+      "path": "/api/learning-progress/me",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "latencyMs": 43.93
+    },
+    {
+      "name": "Privacy: Employer blocked from /api/claims/me",
+      "method": "GET",
+      "path": "/api/claims/me",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "latencyMs": 28.77
+    },
+    {
+      "name": "Tenant: Employer blocked from INSTITUTE scope",
+      "method": "GET",
+      "path": "/api/analytics/scoped-overview?scope=INSTITUTE",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "latencyMs": 43.05
+    },
+    {
+      "name": "Tenant: Employer blocked from foreign org 999",
+      "method": "GET",
+      "path": "/api/analytics/scoped-overview?scope=COMPANY&organizationId=999",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "latencyMs": 32.99
+    },
+    {
+      "name": "Tenant: Employer allowed on COMPANY scope",
+      "method": "GET",
+      "path": "/api/analytics/scoped-overview?scope=COMPANY",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 57.41,
+      "details": {
+        "scope": "COMPANY",
+        "organizationId": 2,
+        "organizationName": "TCS Enterprise",
+        "smallGroupSuppressionThreshold": 5,
+        "companyMetrics": {
+          "scope": "COMPANY",
+          "totalProjects": 0,
+          "totalProjectRoles": 0,
+          "unfilledProjectSkills": [],
+          "scarceSkillsAcrossTeams": [],
+          "assignedTrainingsCount": 0,
+          "approvedTrainingsCount": 0
+        }
+      }
+    },
+    {
+      "name": "Staffing: POST /api/staffing/projects",
+      "method": "POST",
+      "path": "/api/staffing/projects",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 47.91,
+      "details": {
+        "projectId": 1
+      }
+    },
+    {
+      "name": "Staffing: GET /api/staffing/projects (no 500)",
+      "method": "GET",
+      "path": "/api/staffing/projects",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 42.82,
+      "details": {
+        "projectCount": 1
+      }
+    },
+    {
+      "name": "Skills: Extract taxonomy skills",
+      "method": "POST",
+      "path": "/api/skills/extract",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 38.05,
+      "details": {
+        "extractedSkills": [
+          "SQL",
+          "PostgreSQL",
+          "Java",
+          "Spring Boot",
+          "React",
+          "Git",
+          "Docker"
+        ],
+        "aiSummary": "Identified 7 relevant industry skills via heuristic-regex-v1 (1.0)"
+      }
+    },
+    {
+      "name": "SkillGap: Empty requiredSkills -> 0.0%",
+      "method": "POST",
+      "path": "/api/skill-gap/instant",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 42.48,
+      "details": {
+        "matchPercentage": 0.0,
+        "matchedSkills": "",
+        "missingSkills": "",
+        "matchLevel": "CRITICAL_GAP",
+        "aiExplanation": "Trainee matches 0.0% of required skills. Matched: none. Missing: none.",
+        "analyzedAt": "2026-12-12T13:04:44.896403600Z"
+      }
+    },
+    {
+      "name": "SkillGap: Duplicate requiredSkills capped 100%",
+      "method": "POST",
+      "path": "/api/skill-gap/instant",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "latencyMs": 18.48,
+      "details": {
+        "matchPercentage": 100.0,
+        "matchedSkills": "SQL",
+        "missingSkills": "",
+        "matchLevel": "HIGH_MATCH",
+        "aiExplanation": "Trainee matches 100.0% of required skills. Matched: SQL. Missing: none.",
+        "analyzedAt": "2026-12-12T13:04:44.920922200Z"
+      }
+    }
+  ]
+}

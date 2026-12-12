@@ -45,6 +45,8 @@ import {
   SoftLockView,
   DefenseSessionView,
   DefenseAnswerItem,
+  CapacitySyncResultView,
+  AlertDispatchResultView,
 } from '../types/api';
 import {
   normalizeAssessment,
@@ -643,6 +645,24 @@ export const BenchService = {
   sweepExpiredSoftLocks(): Promise<{ sweptCount: number; sweptAt: string }> {
     return apiRequest<{ sweptCount: number; sweptAt: string }>('/staffing/bench/soft-locks/sweep-expired', {
       method: 'POST',
+    });
+  },
+  syncCsv(payload: { sourceSystem: string; csvContent: string }): Promise<CapacitySyncResultView> {
+    return apiRequest<CapacitySyncResultView>('/staffing/bench/sync/csv', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  dispatchAlerts(payload: {
+    channel: 'SLACK' | 'TEAMS' | 'WEBHOOK';
+    webhookUrl?: string;
+    dryRun: boolean;
+    holdExpiryWindowHours: number;
+    rollOffHorizonDays: number;
+  }): Promise<AlertDispatchResultView> {
+    return apiRequest<AlertDispatchResultView>('/staffing/bench/alerts/dispatch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

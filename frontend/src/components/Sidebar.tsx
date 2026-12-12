@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export type PortalMode = 'trainee' | 'employer' | 'admin';
+export type WorkspaceEdition = 'full' | 'corporate';
 
 export type PageId =
   | 'skyline'
@@ -44,6 +45,8 @@ interface SidebarProps {
   allowedPortals?: PortalMode[];
   isDemoData?: boolean;
   onSwitchPortal?: (mode: PortalMode) => void;
+  workspaceEdition?: WorkspaceEdition;
+  onToggleWorkspaceEdition?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -56,7 +59,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   allowedPortals = ['trainee'],
   isDemoData = false,
   onSwitchPortal,
+  workspaceEdition = 'full',
+  onToggleWorkspaceEdition,
 }) => {
+  const isCorporate = workspaceEdition === 'corporate';
   const traineeNav = [
     {
       id: 'trainee-hub' as PageId,
@@ -69,8 +75,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'claims-hub' as PageId,
       number: '02',
-      label: 'Claims & Training',
-      subtitle: 'Visibility, Evidence & Assigned',
+      label: isCorporate ? 'Claims & Defense Gate' : 'Claims & Training',
+      subtitle: 'Visibility, Evidence & Defense',
       icon: Award,
       badge: 'Trust',
     },
@@ -113,8 +119,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'skyline' as PageId,
       number: '08',
-      label: '3D Campus View',
-      subtitle: 'Master-Planned Tech Park',
+      label: 'Campus Skyline',
+      subtitle: 'Interactive Entry View',
       icon: Building2,
     },
   ];
@@ -123,8 +129,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'employer-hub' as PageId,
       number: '01',
-      label: 'Staffing & Projects',
-      subtitle: 'Roles, Candidates & Training',
+      label: 'Bench, Staffing & Sync',
+      subtitle: 'Capacity, Half-Life & Alerts',
       icon: Briefcase,
       badge: 'Company',
     },
@@ -145,8 +151,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'skyline' as PageId,
       number: '04',
-      label: '3D Campus View',
-      subtitle: 'Master-Planned Tech Park',
+      label: 'Campus Skyline',
+      subtitle: 'Interactive Entry View',
       icon: Building2,
     },
   ];
@@ -185,13 +191,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'skyline' as PageId,
       number: '05',
-      label: '3D Campus View',
-      subtitle: 'Master-Planned Tech Park',
+      label: 'Campus Skyline',
+      subtitle: 'Interactive Entry View',
       icon: Building2,
     },
   ];
 
-  const navItems = portalMode === 'admin' ? adminNav : portalMode === 'employer' ? employerNav : traineeNav;
+  const visiblePortals = isCorporate ? allowedPortals.filter((p) => p !== 'admin') : allowedPortals;
+  const rawNav = portalMode === 'admin' && !isCorporate ? adminNav : portalMode === 'employer' ? employerNav : traineeNav;
+  const navItems = isCorporate && portalMode === 'trainee'
+    ? rawNav.filter((item) => item.id !== 'portfolio')
+    : rawNav;
 
   return (
     <aside
@@ -214,9 +224,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             )}
           </div>
-          {onSwitchPortal && allowedPortals.length > 1 && (
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono">
-              {allowedPortals.includes('trainee') && (
+          {onSwitchPortal && visiblePortals.length > 1 && (
+            <div className={`grid gap-1 p-1 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono ${visiblePortals.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {visiblePortals.includes('trainee') && (
                 <button
                   onClick={() => onSwitchPortal('trainee')}
                   className={`py-1.5 rounded-lg transition-colors ${
@@ -225,10 +235,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       : 'text-neutral-400 hover:text-white'
                   }`}
                 >
-                  Individual
+                  {isCorporate ? 'Employee' : 'Individual'}
                 </button>
               )}
-              {allowedPortals.includes('employer') && (
+              {visiblePortals.includes('employer') && (
                 <button
                   onClick={() => onSwitchPortal('employer')}
                   className={`py-1.5 rounded-lg transition-colors ${
@@ -240,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   Employer
                 </button>
               )}
-              {allowedPortals.includes('admin') && (
+              {visiblePortals.includes('admin') && (
                 <button
                   onClick={() => onSwitchPortal('admin')}
                   className={`py-1.5 rounded-lg transition-colors ${
@@ -253,6 +263,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               )}
             </div>
+          )}
+          {onToggleWorkspaceEdition && (
+            <button
+              type="button"
+              onClick={onToggleWorkspaceEdition}
+              className={`w-full rounded-lg border px-2.5 py-1.5 text-[10px] font-mono font-semibold transition-colors ${
+                isCorporate
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+              }`}
+              title="Toggle between focused Corporate B2B Bench Edition and Full PBL Platform"
+            >
+              {isCorporate ? 'Edition: Corporate B2B Bench' : 'Edition: Full Platform (PBL)'}
+            </button>
           )}
         </div>
 

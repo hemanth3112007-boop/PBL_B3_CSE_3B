@@ -9,7 +9,7 @@ import {
   User as UserIcon,
   ShieldCheck
 } from 'lucide-react';
-import { PageId, PortalMode } from './Sidebar';
+import { PageId, PortalMode, WorkspaceEdition } from './Sidebar';
 import { TargetRole } from '../data/mockProfiles';
 import { UserSummary } from '../types/api';
 
@@ -26,6 +26,8 @@ interface TopHeaderProps {
   onToggleTheme: () => void;
   currentUser: UserSummary | null;
   onOpenLoginModal: () => void;
+  workspaceEdition?: WorkspaceEdition;
+  onToggleWorkspaceEdition?: () => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -41,6 +43,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onToggleTheme,
   currentUser,
   onOpenLoginModal,
+  workspaceEdition = 'full',
+  onToggleWorkspaceEdition,
 }) => {
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
 
@@ -50,7 +54,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#0A0A0A] border-white/10'
       }`}
     >
-      <div className="flex items-center gap-2" />
+      <div className="flex items-center gap-2">
+        {onToggleWorkspaceEdition && (
+          <button
+            type="button"
+            onClick={onToggleWorkspaceEdition}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+              workspaceEdition === 'corporate'
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-white/10 bg-[#141414] text-neutral-300 hover:text-white'
+            }`}
+          >
+            {workspaceEdition === 'corporate' ? 'B2B Corporate Mode' : 'Full PBL Mode'}
+          </button>
+        )}
+      </div>
 
       <div className="flex items-center gap-2.5">
         {/* Target Role Dropdown (Individual Portal only) */}

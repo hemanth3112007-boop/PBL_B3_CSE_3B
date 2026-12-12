@@ -7,7 +7,7 @@ import {
   TargetRole,
   SheetTopic 
 } from './data/mockProfiles';
-import { Sidebar, PageId, PortalMode } from './components/Sidebar';
+import { Sidebar, PageId, PortalMode, WorkspaceEdition } from './components/Sidebar';
 import { WideFooter } from './components/WideFooter';
 import { SkylineHomePage } from './pages/SkylineHomePage';
 import { PortfolioPage } from './pages/PortfolioPage';
@@ -64,6 +64,26 @@ export default function App() {
   };
 
   const [portalMode, setPortalMode] = useState<PortalMode>('trainee');
+  const [workspaceEdition, setWorkspaceEdition] = useState<WorkspaceEdition>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('skillloop-workspace-edition');
+      if (saved === 'corporate' || saved === 'full') return saved;
+    }
+    return 'full';
+  });
+
+  const handleToggleWorkspaceEdition = () => {
+    setWorkspaceEdition((prev) => {
+      const next: WorkspaceEdition = prev === 'full' ? 'corporate' : 'full';
+      localStorage.setItem('skillloop-workspace-edition', next);
+      if (next === 'corporate' && portalMode === 'admin') {
+        setPortalMode('employer');
+        setActivePage('employer-hub');
+      }
+      showToast(next === 'corporate' ? 'Corporate B2B Bench Mode enabled (vocational clutter hidden)' : 'Full Platform Mode enabled');
+      return next;
+    });
+  };
 
   // Default landing view is 3D campus, or /signin if navigated directly
   const [activePage, setActivePage] = useState<PageId>(() => {
@@ -392,6 +412,8 @@ export default function App() {
         allowedPortals={getAllowedPortals(currentUser)}
         isDemoData={Boolean(currentUser?.demoData)}
         onSwitchPortal={handleSwitchPortal}
+        workspaceEdition={workspaceEdition}
+        onToggleWorkspaceEdition={handleToggleWorkspaceEdition}
       />}
 
       {/* 2. Main Content Area */}
@@ -416,6 +438,8 @@ export default function App() {
               if (currentUser) setIsLoginModalOpen(true);
               else setActivePage('signin');
             }}
+            workspaceEdition={workspaceEdition}
+            onToggleWorkspaceEdition={handleToggleWorkspaceEdition}
           />
         )}
 

@@ -222,7 +222,7 @@ public class BenchService {
                     ? ChronoUnit.DAYS.between(latestEndedDate, today) : 0;
 
             roster.add(new BenchDtos.BenchEmployeeRow(
-                    emp.getId(), emp.getFirstName() + " " + emp.getLastName(), emp.getDepartment(),
+                    emp.getId(), emp.getFirstName() + " " + emp.getLastName(), emp.getEmail(), emp.getDepartment(),
                     emp.getCurrentRole(), assignedPct, softLockedPct, remainingCap, freeCap,
                     benchStatus, bucket, daysOnBench, earliestRollOff, daysUntilRollOff,
                     activeTrainingCount, dormantCount, visibleSkills, freshnessBadges, activeSlots));

@@ -654,6 +654,7 @@ export interface SkillFreshnessBadge {
 export interface BenchEmployeeRow {
   employeeId: number;
   employeeName: string;
+  employeeEmail?: string;
   department?: string;
   currentRole?: string;
   activeAssignedPercent: number;
@@ -759,4 +760,44 @@ export interface DefenseSessionView {
   createdAt: string;
   evaluatedAt?: string;
   promotedAt?: string;
+}
+
+export interface SyncRowOutcome {
+  rowNumber: number;
+  employeeEmail: string;
+  status: 'SYNCED' | 'REJECTED';
+  message: string;
+  assignmentId?: number;
+}
+
+export interface CapacitySyncResultView {
+  sourceSystem: string;
+  processedCount: number;
+  syncedCount: number;
+  rejectedCount: number;
+  syncedAt: string;
+  outcomes: SyncRowOutcome[];
+}
+
+export interface BenchAlertItemView {
+  alertType: 'SOFT_LOCK_EXPIRING_SOON' | 'SOFT_LOCK_EXPIRED' | 'ROLLING_OFF_SOON';
+  severity: 'HIGH' | 'MEDIUM';
+  assignmentId?: number;
+  employeeId: number;
+  employeeName: string;
+  projectName: string;
+  roleTitle: string;
+  managerUsername: string;
+  detail: string;
+}
+
+export interface AlertDispatchResultView {
+  channel: string;
+  dryRun: boolean;
+  delivered: boolean;
+  httpStatus: number;
+  totalAlerts: number;
+  formattedPayload: string;
+  alerts: BenchAlertItemView[];
+  generatedAt: string;
 }

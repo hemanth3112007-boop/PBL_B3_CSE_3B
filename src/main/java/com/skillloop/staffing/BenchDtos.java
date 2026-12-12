@@ -82,7 +82,7 @@ public class BenchDtos {
     ) {}
 
     public record BenchEmployeeRow(
-            Long employeeId, String employeeName, String department, String currentRole,
+            Long employeeId, String employeeName, String employeeEmail, String department, String currentRole,
             int activeAssignedPercent, int softLockedPercent, int remainingCapacityPercent,
             int freeCapacityPercent, BenchStatus benchStatus, FrictionBucket frictionBucket,
             long daysOnBench, LocalDate nextRollOffDate, Long daysUntilRollOff,

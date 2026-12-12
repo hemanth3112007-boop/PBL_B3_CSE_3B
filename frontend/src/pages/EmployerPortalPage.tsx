@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Briefcase, CheckCircle2, ClipboardCheck, GraduationCap, Plus, Users,
-  AlertCircle, History, Gauge, Lock, Unlock, Clock, RefreshCw,
+  AlertCircle, History, Gauge, Lock, Unlock, Clock, RefreshCw, Upload, Bell,
 } from 'lucide-react';
 import { BenchService, StaffingService } from '../services/modules';
 import {
-  AssignedTrainingView, AssignmentView, AuditEventView,
-  BenchOverviewView, BenchStatus, ProjectView, StaffingComparisonView,
+  AlertDispatchResultView, AssignedTrainingView, AssignmentView, AuditEventView,
+  BenchOverviewView, BenchStatus, CapacitySyncResultView, ProjectView, StaffingComparisonView,
 } from '../types/api';
 
 interface EmployerPortalPageProps {
@@ -22,7 +22,16 @@ const FRICTION_LABELS: Record<string, { label: string; badge: string }> = {
 };
 
 export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowToast }) => {
-  const [activeTab, setActiveTab] = useState<'bench' | 'staffing'>('bench');
+  const [activeTab, setActiveTab] = useState<'bench' | 'staffing' | 'integrations'>('bench');
+  const [syncSource, setSyncSource] = useState<string>('RUNN_CSV');
+  const [csvContent, setCsvContent] = useState<string>('');
+  const [syncResult, setSyncResult] = useState<CapacitySyncResultView | null>(null);
+  const [alertChannel, setAlertChannel] = useState<'SLACK' | 'TEAMS' | 'WEBHOOK'>('SLACK');
+  const [alertWebhookUrl, setAlertWebhookUrl] = useState<string>('');
+  const [alertDryRun, setAlertDryRun] = useState<boolean>(true);
+  const [alertWindowHours, setAlertWindowHours] = useState<number>(48);
+  const [alertHorizonDays, setAlertHorizonDays] = useState<number>(30);
+  const [alertResult, setAlertResult] = useState<AlertDispatchResultView | null>(null);
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [trainings, setTrainings] = useState<AssignedTrainingView[]>([]);
   const [assignments, setAssignments] = useState<AssignmentView[]>([]);
@@ -224,6 +233,57 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
     } catch (err: any) { onShowToast?.(err?.message || 'Sweep failed'); }
   };
 
+  const handleLoadSampleCsv = () => {
+    const sampleEmail = benchOverview?.roster?.[0]?.employeeEmail || 'employee@company.com';
+    const today = new Date().toISOString().slice(0, 10);
+    const in14d = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    setCsvContent(
+      `employeeEmail,projectName,roleTitle,decision,allocationPercent,startDate,endDate,softLockDays,holdReason\n` +
+      `${sampleEmail},Cloud Core Modernization,Backend Engineer,ASSIGNED,60,${today},${in14d},,Synced from Runn planner\n` +
+      `${sampleEmail},Pre-Sales FinTech PoC,API Reviewer,PROPOSED,20,${today},${in14d},1,Awaiting client sign-off`
+    );
+  };
+
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setCsvContent(text);
+    onShowToast?.(`Loaded ${file.name} into sync buffer`);
+  };
+
+  const handleRunCsvSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!csvContent.trim()) { onShowToast?.('Paste or upload CSV rows first'); return; }
+    try {
+      const res = await BenchService.syncCsv({ sourceSystem: syncSource, csvContent });
+      setSyncResult(res);
+      onShowToast?.(`Synced ${res.syncedCount}/${res.processedCount} rows (${res.rejectedCount} rejected)`);
+      loadAll();
+    } catch (err: any) { onShowToast?.(err?.message || 'Capacity sync failed'); }
+  };
+
+  const handleDispatchAlerts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await BenchService.dispatchAlerts({
+        channel: alertChannel,
+        webhookUrl: alertWebhookUrl.trim() || undefined,
+        dryRun: alertDryRun,
+        holdExpiryWindowHours: Number(alertWindowHours) || 48,
+        rollOffHorizonDays: Number(alertHorizonDays) || 30,
+      });
+      setAlertResult(res);
+      onShowToast?.(
+        res.dryRun
+          ? `Dry-run generated ${res.totalAlerts} ${res.channel} alert(s)`
+          : res.delivered
+          ? `Delivered ${res.totalAlerts} alert(s) to ${res.channel}`
+          : `Dispatch returned HTTP ${res.httpStatus}`
+      );
+    } catch (err: any) { onShowToast?.(err?.message || 'Alert dispatch failed'); }
+  };
+
   const filteredRoster = useMemo(() => {
     if (!benchOverview) return [];
     return benchFilter === 'ALL' ? benchOverview.roster : benchOverview.roster.filter((r) => r.benchStatus === benchFilter);
@@ -247,6 +307,10 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
           <button type="button" onClick={() => setActiveTab('staffing')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${activeTab === 'staffing' ? 'bg-sky-500 text-slate-950' : 'border border-white/10 bg-slate-950 text-slate-300 hover:bg-white/10'}`}>
             <Briefcase className="h-4 w-4" /> Projects, Staffing & Training
+          </button>
+          <button type="button" onClick={() => setActiveTab('integrations')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${activeTab === 'integrations' ? 'bg-emerald-500 text-slate-950' : 'border border-white/10 bg-slate-950 text-slate-300 hover:bg-white/10'}`}>
+            <Bell className="h-4 w-4" /> Sync & Alerts
           </button>
         </div>
       </div>
@@ -511,6 +575,120 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {activeTab === 'integrations' && (
+        <div className="space-y-6">
+          {/* External Capacity Sync (Runn / Jira / HRIS CSV) */}
+          <form onSubmit={handleRunCsvSync} className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Upload className="h-4 w-4 text-sky-400" />
+                External Planner Capacity Sync (Runn / Jira / HRIS CSV & Webhook)
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={handleLoadSampleCsv}
+                  className="rounded-lg border border-sky-500/30 bg-sky-500/15 px-3 py-1 text-xs text-sky-300 hover:bg-sky-500/25">
+                  Load Sample Runn/Jira CSV
+                </button>
+                <label className="cursor-pointer rounded-lg border border-white/10 bg-slate-950 px-3 py-1 text-xs text-slate-300 hover:bg-white/10">
+                  Upload .csv
+                  <input type="file" accept=".csv,text/csv" onChange={handleCsvFileUpload} className="hidden" />
+                </label>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">
+              Ingests allocations and roll-off dates directly into the live bench ledger. Enforces organization isolation, overbooking guards, and the 14-day anti-hoarding cap. JSON webhook endpoint: <span className="font-mono text-slate-300">POST /api/staffing/bench/sync/webhook</span>.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <select value={syncSource} onChange={(e) => setSyncSource(e.target.value)}
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white">
+                <option value="RUNN_CSV">Runn Resource Planner (CSV)</option>
+                <option value="JIRA_PLANNER">Jira / Tempo Capacity Export</option>
+                <option value="WORKDAY_HRIS">Workday / HRIS Feed</option>
+              </select>
+              <button type="submit" className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400">
+                Run Capacity Sync
+              </button>
+            </div>
+            <textarea rows={5} value={csvContent} onChange={(e) => setCsvContent(e.target.value)}
+              placeholder="employeeEmail,projectName,roleTitle,decision,allocationPercent,startDate,endDate,softLockDays,holdReason"
+              className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs font-mono text-white" />
+            {syncResult && (
+              <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3 space-y-2 text-xs">
+                <div className="font-semibold text-white">
+                  Result ({syncResult.sourceSystem}): <span className="text-emerald-300">{syncResult.syncedCount} synced</span>,{' '}
+                  <span className="text-rose-300">{syncResult.rejectedCount} rejected</span>
+                </div>
+                <div className="space-y-1 max-h-40 overflow-y-auto">
+                  {syncResult.outcomes.map((o) => (
+                    <div key={o.rowNumber} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-300">Row #{o.rowNumber} ({o.employeeEmail || 'blank'}) - {o.message}</span>
+                      <span className={`font-mono font-semibold ${o.status === 'SYNCED' ? 'text-emerald-300' : 'text-rose-300'}`}>{o.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </form>
+
+          {/* Slack / Teams Hold-Expiry & Roll-Off Alerts */}
+          <form onSubmit={handleDispatchAlerts} className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Bell className="h-4 w-4 text-amber-400" />
+              Slack / Teams Hold-Expiry & Roll-Off Alert Dispatcher
+            </div>
+            <p className="text-xs text-slate-400">
+              Scans active soft-locks expiring soon, expired hold-drag locks, and upcoming project roll-offs. Live dispatch enforces HTTPS-only SSRF protection.
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+              <select value={alertChannel} onChange={(e) => setAlertChannel(e.target.value as any)}
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white">
+                <option value="SLACK">Slack Block Kit</option>
+                <option value="TEAMS">Microsoft Teams Card</option>
+                <option value="WEBHOOK">Generic JSON Webhook</option>
+              </select>
+              <input type="number" min={1} max={336} value={alertWindowHours} onChange={(e) => setAlertWindowHours(Number(e.target.value))}
+                title="Soft-lock expiry window (hours)" placeholder="Expiry window (hrs)"
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <input type="number" min={1} max={90} value={alertHorizonDays} onChange={(e) => setAlertHorizonDays(Number(e.target.value))}
+                title="Roll-off horizon (days)" placeholder="Roll-off horizon (days)"
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <input value={alertWebhookUrl} onChange={(e) => setAlertWebhookUrl(e.target.value)}
+                placeholder="Optional https://hooks.slack.com/..."
+                className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white md:col-span-2" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={alertDryRun} onChange={(e) => setAlertDryRun(e.target.checked)} />
+                <span>Dry-run preview (generate formatted Slack/Teams payload without sending outbound HTTP)</span>
+              </label>
+              <button type="submit" className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400">
+                {alertDryRun ? 'Preview Alert Payload' : 'Dispatch Live Webhook'}
+              </button>
+            </div>
+            {alertResult && (
+              <div className="space-y-3 rounded-xl border border-white/10 bg-slate-950/70 p-4 text-xs">
+                <div className="font-semibold text-white">
+                  {alertResult.channel} ({alertResult.dryRun ? 'Dry-Run' : `HTTP ${alertResult.httpStatus}`}) - {alertResult.totalAlerts} alert(s)
+                </div>
+                {alertResult.alerts.length > 0 && (
+                  <div className="space-y-1.5">
+                    {alertResult.alerts.map((al, idx) => (
+                      <div key={idx} className="rounded border border-white/10 bg-slate-900/70 p-2 text-[11px]">
+                        <span className={`font-mono font-semibold ${al.severity === 'HIGH' ? 'text-rose-300' : 'text-amber-300'}`}>[{al.severity}] {al.alertType}</span>{' '}
+                        - <span className="text-white">{al.employeeName}</span> ({al.projectName} / {al.roleTitle}): {al.detail}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <pre className="max-h-56 overflow-auto rounded-lg border border-white/10 bg-black/60 p-3 text-[11px] font-mono text-emerald-300">
+                  {alertResult.formattedPayload}
+                </pre>
+              </div>
+            )}
+          </form>
         </div>
       )}
 

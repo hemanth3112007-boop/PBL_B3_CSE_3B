@@ -380,6 +380,13 @@ export interface SavedResumeRecord {
   updatedAt?: string;
 }
 
+export interface ParsedJdResponse {
+  fileName: string;
+  text: string;
+  extractedSkills: string[];
+  summary: string;
+}
+
 export interface CompanyRoleIntelResult {
   company: string;
   role: string;

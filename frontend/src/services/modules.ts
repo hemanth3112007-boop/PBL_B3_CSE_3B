@@ -28,6 +28,7 @@ import {
   JobRequirement,
   SavedResumeRecord,
   CompanyRoleIntelResult,
+  ParsedJdResponse,
   LearningProgressItem,
   ProgressStatus,
   SkillClaimView,
@@ -252,6 +253,14 @@ export const EmploymentService = {
 
 // 4. Skills & Gaps Engine Service
 export const SkillsService = {
+  extractDocumentText(file: File): Promise<{ fileName: string; text: string; wordCount: number; extractedSkills: string[] }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<{ fileName: string; text: string; wordCount: number; extractedSkills: string[] }>('/skills/extract-document-text', {
+      method: 'POST',
+      body: formData,
+    });
+  },
   async extractSkills(jdText: string): Promise<SkillExtractionResponse> {
     return apiRequest<SkillExtractionResponse>('/skills/extract', {
       method: 'POST',

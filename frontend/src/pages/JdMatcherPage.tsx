@@ -43,9 +43,11 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   const [result, setResult] = useState<SkillGapResult | null>(activeRoleGap?.result || null);
   const [privateExploration, setPrivateExploration] = useState<PrivateExplorationView | null>(null);
   const [extracted, setExtracted] = useState<string[]>(activeRoleGap?.requiredSkills || []);
-  const [fetchingRole, setFetchingRole] = useState(false);
+  const [parsingJdFile, setParsingJdFile] = useState(false);
+  const [jdFileName, setJdFileName] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const jdFileInputRef = useRef<HTMLInputElement | null>(null);
   const lastSavedRoleRef = useRef<{ key: string; targetRoleId: number } | null>(null);
 
   const traineeSkills = (savedResume?.extractedSkillsCsv || '')
@@ -115,37 +117,23 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
     });
   };
 
-  const handleFetchCompanyRole = async () => {
-    if (!companyInput.trim() || !roleInput.trim()) {
-      setError('Enter both a Company (e.g., Stripe, TCS, Google) and a Target Role (e.g., Software Engineer).');
-      return;
-    }
+  const handleUploadJdFile = async (file: File | null) => {
+    if (!file) return;
     setError('');
-    setFetchingRole(true);
+    setParsingJdFile(true);
     try {
-      const intel = await SkillsService.fetchCompanyRoleIntel(companyInput.trim(), roleInput.trim());
-      setCompanyIntel(intel);
+      const parsed = await SkillsService.extractDocumentText(file);
+      setCompanyIntel(null);
       setSelectedJobId('custom');
-      const description = intel.jobDescriptionText || intel.requiredSkills.join(', ');
-      setJdText(description);
-      const reqSkills = intel.requiredSkills?.length
-        ? intel.requiredSkills
-        : (await SkillsService.extractSkills(description)).extractedSkills;
-      if (traineeSkills.length && reqSkills.length) {
-        await runComparison(reqSkills, {
-          company: intel.company || companyInput.trim(),
-          roleTitle: intel.role || roleInput.trim(),
-          sourceType: intel.sourceType,
-          sourceUrl: intel.sourceUrl,
-          jobDescriptionText: description,
-        });
-      } else {
-        setExtracted(reqSkills);
-      }
+      setJdFileName(`${parsed.fileName} (${parsed.wordCount} words)`);
+      setJdText(parsed.text);
+      setResult(null);
+      setPrivateExploration(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to fetch company & role requirements.');
+      setError(cause instanceof Error ? cause.message : 'Failed to parse job description file.');
     } finally {
-      setFetchingRole(false);
+      setParsingJdFile(false);
+      if (jdFileInputRef.current) jdFileInputRef.current.value = '';
     }
   };
 
@@ -199,10 +187,10 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
             03 // Job Role Matching
           </p>
           <h1 className="mt-1 text-2xl font-bold">
-            Fetch Company Role or Compare a Job Description
+            Compare Your Resume Against a Real Job Description
           </h1>
           <p className="mt-2 text-sm text-neutral-400">
-            Enter any company &amp; target role (e.g., Stripe, TCS, Google) or paste a job description to compare against your {traineeSkills.length} saved resume skills.
+            Paste a job description, upload a JD file (.pdf, .docx, .txt, .md), or pick a verified employer role to compare against your {traineeSkills.length} saved resume skills.
           </p>
         </div>
         {!savedResume && (
@@ -216,43 +204,49 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
         )}
       </div>
 
-      {/* Live Company + Role Fetcher */}
-      <section className="rounded-2xl border border-sky-500/25 bg-[#0A0A0A] p-5 space-y-4">
-        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-sky-400">
+      {/* Target Role Metadata + JD File Upload */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-[#0A0A0A] p-5 space-y-4">
+        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-emerald-400">
           <Globe className="w-4 h-4" />
-          <span>Fetch Live Company &amp; Role Requirements</span>
+          <span>Target Role Context &amp; JD File Upload (.pdf, .docx, .txt, .md)</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <input
             type="text"
             value={companyInput}
             onChange={(e) => setCompanyInput(e.target.value)}
-            placeholder="Company (e.g., Stripe, TCS, Google)"
+            placeholder="Target Company (optional, e.g., Rolls-Royce, TCS)"
             className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
           />
           <input
             type="text"
             value={roleInput}
             onChange={(e) => setRoleInput(e.target.value)}
-            placeholder="Target Role (e.g., Software Engineer, Data Analyst)"
+            placeholder="Target Role (optional, e.g., Systems Officer, SWE)"
             className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
           />
-          <button
-            type="button"
-            onClick={handleFetchCompanyRole}
-            disabled={fetchingRole}
-            className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-black"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{fetchingRole ? 'Fetching Role…' : 'Fetch & Compare Role'}</span>
-          </button>
+          <div>
+            <input
+              ref={jdFileInputRef}
+              type="file"
+              accept=".pdf,.docx,.txt,.md"
+              className="hidden"
+              onChange={(e) => handleUploadJdFile(e.target.files?.[0] || null)}
+            />
+            <button
+              type="button"
+              onClick={() => jdFileInputRef.current?.click()}
+              disabled={parsingJdFile}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-black"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>{parsingJdFile ? 'Parsing JD File…' : 'Upload JD File'}</span>
+            </button>
+          </div>
         </div>
-        {companyIntel && (
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-neutral-300 space-y-1">
-            <div className="font-semibold text-emerald-400">
-              {companyIntel.company} · {companyIntel.role} ({companyIntel.sourceType})
-            </div>
-            <p>{companyIntel.fetchedSummary}</p>
+        {jdFileName && (
+          <div className="text-xs font-mono text-emerald-400">
+            Loaded JD file: {jdFileName}
           </div>
         )}
       </section>

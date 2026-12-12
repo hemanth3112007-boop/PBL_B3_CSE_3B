@@ -313,6 +313,44 @@ public class SkillController {
         return ResponseEntity.ok(ApiResponse.ok("Resume profile updated", saved));
     }
 
+    public record ParsedJdResponse(String fileName, String text, List<String> extractedSkills, String summary) {}
+
+    @PostMapping(value = "/parse-jd", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload and parse a Job Description file (.pdf, .docx, .txt, .md) locally with zero external API calls")
+    public ResponseEntity<ApiResponse<ParsedJdResponse>> parseJobDescriptionFile(
+            @RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Please upload a job description file (.pdf, .docx, .txt, .md)."));
+        }
+        String fileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "job-description.txt";
+        String lowerName = fileName.toLowerCase();
+        String content;
+        try {
+            if (lowerName.endsWith(".pdf")) {
+                try (PDDocument document = Loader.loadPDF(file.getBytes())) {
+                    content = new PDFTextStripper().getText(document);
+                }
+            } else if (lowerName.endsWith(".docx")) {
+                content = extractTextFromDocx(file.getBytes());
+            } else {
+                content = new String(file.getBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Could not parse job description file: " + e.getMessage()));
+        }
+        if (content == null || content.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("No readable text found in the uploaded job description."));
+        }
+        String trimmed = content.trim();
+        SkillIntelligenceProvider.ExtractionResult res = skillIntelligenceProvider.extractFromResume(trimmed);
+        List<String> extracted = res.claims().stream().map(SkillIntelligenceProvider.ExtractedSkillFact::skill).distinct().toList();
+        if (extracted.isEmpty()) {
+            extracted = aiExtractionService.extractSkills(trimmed);
+        }
+        String summary = String.format("Parsed '%s' locally (%d required skills identified).", fileName, extracted.size());
+        return ResponseEntity.ok(ApiResponse.ok("Job description parsed", new ParsedJdResponse(fileName, trimmed, extracted, summary)));
+    }
+
     public record CompanyRoleRequest(String company, String role) {}
 
     @PostMapping("/fetch-company-role")

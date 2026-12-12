@@ -61,7 +61,10 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   onGapAnalyzed,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const jdFileInputRef = useRef<HTMLInputElement | null>(null);
   const userChoseTargetRef = useRef(false);
+  const [jdFileName, setJdFileName] = useState<string | null>(null);
+  const [isParsingJdFile, setIsParsingJdFile] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [resumeText, setResumeText] = useState<string>('');
   const [jobs, setJobs] = useState<JobRequirement[]>([]);
@@ -75,7 +78,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   // Live Company + Role Web Fetcher
   const [companyInput, setCompanyInput] = useState('');
   const [roleInput, setRoleInput] = useState('');
-  const [isFetchingRole, setIsFetchingRole] = useState(false);
+
   const [companyIntel, setCompanyIntel] = useState<CompanyRoleIntelResult | null>(null);
 
   // Editable corrections for saved resume (all 8 backend-supported fields)
@@ -233,27 +236,23 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
     }
   };
 
-  const handleFetchCompanyRole = async () => {
-    if (!companyInput.trim() || !roleInput.trim()) {
-      setErrorMsg('Enter both Company Name (e.g., Stripe, TCS, Google) and Job Role (e.g., Software Engineer, Data Analyst).');
-      return;
-    }
+  const handleJdFileUpload = async (file: File | null) => {
+    if (!file) return;
     setErrorMsg(null);
-    setIsFetchingRole(true);
+    setIsParsingJdFile(true);
     try {
-      const intel = await SkillsService.fetchCompanyRoleIntel(companyInput.trim(), roleInput.trim());
+      const parsed = await SkillsService.extractDocumentText(file);
       userChoseTargetRef.current = true;
-      setCompanyIntel(intel);
-      setSelectedJobId('company-intel');
-      const jdText = intel.jobDescriptionText?.trim()
-        ? intel.jobDescriptionText
-        : `${intel.role} at ${intel.company}. Required skills: ${intel.requiredSkills.join(', ')}`;
-      setJobDescription(jdText);
+      setCompanyIntel(null);
+      setSelectedJobId('custom');
+      setJdFileName(`${parsed.fileName} (${parsed.wordCount} words, ${parsed.extractedSkills.length} skills detected)`);
+      setJobDescription(parsed.text);
       setResult(null);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to fetch live company & role requirements.');
+      setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to parse job description file.');
     } finally {
-      setIsFetchingRole(false);
+      setIsParsingJdFile(false);
+      if (jdFileInputRef.current) jdFileInputRef.current.value = '';
     }
   };
 
@@ -405,92 +404,71 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-emerald-400" />
-                <span>Step 2: Fetch Live Company & Role Requirements</span>
+                <span>Step 2: Target Job Description (JD-First)</span>
               </h2>
             </div>
 
-            {/* Live Company + Role Web Fetcher */}
-            <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-sky-500/25 space-y-2.5">
-              <div className="text-[11px] font-mono text-sky-400 uppercase">
-                Live Web / Career Board Role Lookup
+            {/* JD-First: Upload JD File or Label Target Role */}
+            <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-emerald-500/25 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-emerald-400 uppercase">
+                  Upload Real JD (.pdf, .docx, .txt, .md) or Label Custom Role
+                </span>
+                <input
+                  ref={jdFileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md"
+                  className="hidden"
+                  onChange={(e) => handleJdFileUpload(e.target.files?.[0] || null)}
+                />
+                <button
+                  type="button"
+                  onClick={() => jdFileInputRef.current?.click()}
+                  disabled={isParsingJdFile}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  {isParsingJdFile ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
+                  <span>{isParsingJdFile ? 'Parsing JD...' : 'Upload JD File'}</span>
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={companyInput}
                   onChange={(e) => setCompanyInput(e.target.value)}
-                  placeholder="Company (e.g. Stripe, Google, TCS)"
-                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500/60"
+                  placeholder="Target Company (optional, e.g. Rolls-Royce, TCS)"
+                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60"
                 />
                 <input
                   type="text"
                   value={roleInput}
                   onChange={(e) => setRoleInput(e.target.value)}
-                  placeholder="Role (e.g. Software Engineer, Data Analyst)"
-                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500/60"
+                  placeholder="Target Role (optional, e.g. Systems Officer, SWE)"
+                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60"
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleFetchCompanyRole}
-                disabled={isFetchingRole}
-                className="w-full py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-semibold flex items-center justify-center gap-2"
-              >
-                {isFetchingRole ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Fetching Live Role Requirements from Web...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Fetch Live Company & Role Requirements</span>
-                  </>
-                )}
-              </button>
-              {companyIntel && (
-                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] space-y-1">
-                  <div className="flex justify-between font-mono text-emerald-300">
-                    <span>Source: {companyIntel.sourceType}</span>
-                    {companyIntel.sourceUrl && companyIntel.sourceUrl.startsWith('http') && (
-                      <a
-                        href={companyIntel.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline text-sky-300"
-                      >
-                        View Source
-                      </a>
-                    )}
-                  </div>
-                  <p className="text-neutral-200">{companyIntel.fetchedSummary}</p>
-                  <div className="text-neutral-300">
-                    Required: <span className="font-mono text-white">{companyIntel.requiredSkills.join(', ')}</span>
-                  </div>
+              {jdFileName && (
+                <div className="text-[11px] font-mono text-emerald-300">
+                  Loaded JD: {jdFileName}
                 </div>
               )}
             </div>
 
             <div>
               <label className="block text-xs font-mono text-neutral-400 mb-1.5 uppercase">
-                Select Employer Role (Live Backend Jobs)
+                Or Select Verified Employer Role (SkillLoop DB)
               </label>
               <select
                 value={selectedJobId}
                 onChange={(e) => handleJobSelect(e.target.value)}
                 className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500/50"
               >
-                {companyIntel && (
-                  <option value="company-intel">
-                    Live Lookup: {companyIntel.role} — {companyIntel.company}
-                  </option>
-                )}
                 {jobs.map((job) => (
                   <option key={job.id} value={String(job.id)}>
                     {job.jobTitle} — {job.company} ({job.location || 'India'})
                   </option>
                 ))}
-                <option value="custom">Custom Job Description</option>
+                <option value="custom">Custom / Uploaded Job Description</option>
               </select>
             </div>
 

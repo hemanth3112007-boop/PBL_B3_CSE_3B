@@ -11,7 +11,6 @@ import {
 import { PrivateExplorationService, SkillsService } from '../services/modules';
 import {
   ActiveRoleGapContext,
-  CompanyRoleIntelResult,
   JobRequirement,
   PrivateExplorationView,
   SavedResumeRecord,
@@ -36,7 +35,6 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   const [companyInput, setCompanyInput] = useState(activeRoleGap?.company || '');
   const [roleInput, setRoleInput] = useState(activeRoleGap?.roleTitle || '');
   const [jdText, setJdText] = useState(activeRoleGap?.jobDescriptionText || '');
-  const [companyIntel, setCompanyIntel] = useState<CompanyRoleIntelResult | null>(null);
   const [jobs, setJobs] = useState<JobRequirement[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>('custom');
 
@@ -123,7 +121,6 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
     setParsingJdFile(true);
     try {
       const parsed = await SkillsService.extractDocumentText(file);
-      setCompanyIntel(null);
       setSelectedJobId('custom');
       setJdFileName(`${parsed.fileName} (${parsed.wordCount} words)`);
       setJdText(parsed.text);
@@ -145,7 +142,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
       setCompanyInput(found.company);
       setRoleInput(found.jobTitle);
       setJdText(found.rawJobDescription || '');
-      setCompanyIntel(null);
+      setJdFileName(null);
       setResult(null);
       setPrivateExploration(null);
     }
@@ -159,7 +156,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
       return;
     }
     if (jdText.trim().length < 20) {
-      setError('Enter a job description of at least 20 characters or fetch a company role above.');
+      setError('Paste a job description of at least 20 characters, upload a JD file, or select a verified employer role.');
       return;
     }
     setLoading(true);
@@ -168,8 +165,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
       await runComparison(extraction.extractedSkills, {
         company: companyInput.trim() || 'Target Employer',
         roleTitle: roleInput.trim() || 'Custom Job Description',
-        sourceType: companyIntel?.sourceType || 'JOB_DESCRIPTION',
-        sourceUrl: companyIntel?.sourceUrl,
+        sourceType: selectedJobId === 'custom' ? (jdFileName ? 'UPLOADED_JD_FILE' : 'JOB_DESCRIPTION') : 'EMPLOYER_DATABASE',
         jobDescriptionText: jdText,
       });
     } catch (cause) {
@@ -263,7 +259,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
                 onChange={(e) => handleSelectSeededJob(e.target.value)}
                 className="rounded-lg border border-white/10 bg-[#141414] px-2.5 py-1.5 text-xs text-neutral-200"
               >
-                <option value="custom">Custom / Fetched JD</option>
+                <option value="custom">Custom / Uploaded JD</option>
                 {jobs.map((job) => (
                   <option key={job.id} value={String(job.id)}>
                     {job.company} · {job.jobTitle}
@@ -280,7 +276,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
               setResult(null);
               setPrivateExploration(null);
             }}
-            placeholder="Paste the role requirements here, or use the Company & Role fetcher above..."
+            placeholder="Paste the target job description here, upload a JD file above, or pick a verified employer role..."
             className="h-64 w-full resize-y rounded-xl border border-white/10 bg-[#141414] p-4 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
           />
           <button
@@ -303,7 +299,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
             <h2 className="text-sm font-semibold">Role Match Analysis</h2>
             {!result ? (
               <p className="mt-4 text-sm text-neutral-400">
-                Fetch a company role or paste a job description to compare it against your resume skills.
+                Upload a JD file, paste a job description, or select a verified employer role to compare against your resume skills.
               </p>
             ) : (
               <div className="mt-5 space-y-5">

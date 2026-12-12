@@ -19,10 +19,8 @@ import {
   JobRequirement,
   ResumeCheckResponse,
   SavedResumeRecord,
-  CompanyRoleIntelResult,
   ApiRequestError,
 } from '../types/api';
-import { SAMPLE_JOB_DESCRIPTIONS } from '../data/mockProfiles';
 
 interface ResumeCheckerPageProps {
   savedResume?: SavedResumeRecord | null;
@@ -69,17 +67,14 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   const [resumeText, setResumeText] = useState<string>('');
   const [jobs, setJobs] = useState<JobRequirement[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>('custom');
-  const [jobDescription, setJobDescription] = useState<string>(SAMPLE_JOB_DESCRIPTIONS[0].text);
+  const [jobDescription, setJobDescription] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<ResumeCheckResponse | null>(null);
 
-  // Live Company + Role Web Fetcher
   const [companyInput, setCompanyInput] = useState('');
   const [roleInput, setRoleInput] = useState('');
-
-  const [companyIntel, setCompanyIntel] = useState<CompanyRoleIntelResult | null>(null);
 
   // Editable corrections for saved resume (all 8 backend-supported fields)
   const [editableName, setEditableName] = useState(savedResume?.candidateName || '');
@@ -139,14 +134,10 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
   const handleJobSelect = (value: string) => {
     userChoseTargetRef.current = true;
     setSelectedJobId(value);
-    if (value === 'company-intel' && companyIntel) {
-      setJobDescription(companyIntel.jobDescriptionText || companyIntel.requiredSkills.join(', '));
-      return;
-    }
     if (value === 'custom') return;
     const found = jobs.find((j) => String(j.id) === value);
     if (found) {
-      setCompanyIntel(null);
+      setJdFileName(null);
       setJobDescription(found.rawJobDescription || '');
       setResult(null);
     }
@@ -178,18 +169,9 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       setEditableSkills(res.extractedSkills.join(', '));
 
       const selectedJob = jobs.find((j) => String(j.id) === selectedJobId);
-      const targetCompany =
-        selectedJobId === 'company-intel' && companyIntel
-          ? companyIntel.company
-          : selectedJob?.company || companyInput.trim() || 'Custom Employer';
-      const targetRole =
-        selectedJobId === 'company-intel' && companyIntel
-          ? companyIntel.role
-          : selectedJob?.jobTitle || roleInput.trim() || 'Target Role';
-      const requiredSkills =
-        selectedJobId === 'company-intel' && companyIntel?.requiredSkills?.length
-          ? companyIntel.requiredSkills
-          : [...res.matchedSkills, ...res.missingSkills];
+      const targetCompany = selectedJob?.company || companyInput.trim() || 'Custom Employer';
+      const targetRole = selectedJob?.jobTitle || roleInput.trim() || 'Target Role';
+      const requiredSkills = [...res.matchedSkills, ...res.missingSkills];
 
       if (requiredSkills.length > 0) {
         try {
@@ -198,7 +180,6 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             roleTitle: targetRole,
             jobDescriptionText: jobDescription,
             requiredSkills,
-            sourceUrl: companyIntel?.sourceUrl,
           });
           await PrivateExplorationService.analyzeRole(savedTarget.id);
         } catch {
@@ -208,8 +189,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
         onGapAnalyzed?.({
           company: targetCompany,
           roleTitle: targetRole,
-          sourceType: companyIntel?.sourceType || 'RESUME_JD_SCAN',
-          sourceUrl: companyIntel?.sourceUrl,
+          sourceType: selectedJobId === 'custom' ? (jdFileName ? 'UPLOADED_JD_FILE' : 'RESUME_JD_SCAN') : 'EMPLOYER_DATABASE',
           requiredSkills,
           result: {
             matchPercentage: res.matchPercentage,
@@ -243,7 +223,6 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
     try {
       const parsed = await SkillsService.extractDocumentText(file);
       userChoseTargetRef.current = true;
-      setCompanyIntel(null);
       setSelectedJobId('custom');
       setJdFileName(`${parsed.fileName} (${parsed.wordCount} words, ${parsed.extractedSkills.length} skills detected)`);
       setJobDescription(parsed.text);
@@ -308,7 +287,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             Resume Upload, Skill Extraction & JD Alignment
           </h1>
           <p className="text-sm text-neutral-400 mt-1">
-            Upload a PDF or text resume to extract verified skills, audit resume completeness, and check readiness against live employer requirements.
+            Upload a PDF, DOCX, or text resume to extract skills, audit ATS completeness, and score readiness against a real job description or verified employer role.
           </p>
         </div>
         <button

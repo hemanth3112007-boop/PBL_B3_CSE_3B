@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
-import { 
-  Share2, 
-  RefreshCw, 
-  ChevronDown, 
-  Check,
+import React from 'react';
+import {
+  Share2,
+  RefreshCw,
   Sun,
   Moon,
   User as UserIcon,
-  ShieldCheck
+  ShieldCheck,
 } from 'lucide-react';
 import { PageId, PortalMode, WorkspaceEdition } from './Sidebar';
 import { TargetRole } from '../data/mockProfiles';
@@ -16,9 +14,9 @@ import { UserSummary } from '../types/api';
 interface TopHeaderProps {
   activePage: PageId;
   portalMode?: PortalMode;
-  targetRole: TargetRole;
-  targetRoles: TargetRole[];
-  onSelectTargetRole: (role: TargetRole) => void;
+  targetRole?: TargetRole;
+  targetRoles?: TargetRole[];
+  onSelectTargetRole?: (role: TargetRole) => void;
   onOpenCardModal: () => void;
   onRefreshSync: () => void;
   isSyncing: boolean;
@@ -31,11 +29,7 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
-  activePage: _activePage,
   portalMode = 'trainee',
-  targetRole,
-  targetRoles,
-  onSelectTargetRole,
   onOpenCardModal,
   onRefreshSync,
   isSyncing,
@@ -46,8 +40,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   workspaceEdition = 'full',
   onToggleWorkspaceEdition,
 }) => {
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
-
   return (
     <header
       className={`h-14 border-b px-6 flex items-center justify-between sticky top-0 z-20 shadow-sm transition-colors duration-300 ${
@@ -71,49 +63,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2.5">
-        {/* Target Role Dropdown (Individual Portal only) */}
-        {portalMode === 'trainee' && (
-        <div className="relative">
-          <button
-            onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs bg-[#141414] hover:bg-[#1E1E1E] border border-white/10 text-[#F8FAFC] transition-colors shadow-sm cursor-pointer"
-          >
-            <span className="text-[#71717A] hidden sm:inline">Target:</span>
-            <span className="font-medium truncate max-w-[170px] text-[#F8FAFC]">{targetRole.title.split('//')[0]}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#71717A]" />
-          </button>
-
-          {roleDropdownOpen && (
-            <div className="absolute right-0 mt-1.5 w-80 bg-[#111111] border border-white/15 rounded-xl shadow-2xl p-1.5 z-50">
-              <div className="px-3 py-1.5 text-[10px] font-mono font-semibold text-[#71717A] uppercase tracking-wider border-b border-white/10">
-                Select Company Benchmark
-              </div>
-              {targetRoles.map((role) => (
-                <button
-                  key={role.id}
-                  onClick={() => {
-                    onSelectTargetRole(role);
-                    setRoleDropdownOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                    role.id === targetRole.id
-                      ? 'bg-[#222222] text-[#F8FAFC]'
-                      : 'hover:bg-[#1A1A1A] text-neutral-300'
-                  }`}
-                >
-                  <div>
-                    <div className="font-medium text-[#F8FAFC]">{role.title}</div>
-                    <div className="text-[10px] font-mono text-[#38BDF8]">{role.compensation}</div>
-                  </div>
-                  {role.id === targetRole.id && <Check className="w-4 h-4 text-[#38BDF8]" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        )}
-
-        {/* Sync Platforms Button */}
         <button
           onClick={onRefreshSync}
           disabled={isSyncing}
@@ -124,7 +73,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <span className="hidden md:inline font-mono text-[11px]">{isSyncing ? 'Refreshing...' : 'Refresh Data'}</span>
         </button>
 
-        {/* Light Mode / Dark Mode Toggle Button */}
         <button
           type="button"
           onClick={onToggleTheme}
@@ -145,7 +93,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </button>
 
-        {/* Sign In / Active Session Button */}
         <button
           onClick={onOpenLoginModal}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
@@ -171,15 +118,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </button>
 
-        {/* Share Summary Card Button (Individual Portal only) */}
         {portalMode === 'trainee' && (
-        <button
-          onClick={onOpenCardModal}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#2cbb5d] hover:bg-[#22a450] text-[#050505] transition-colors shadow-sm shadow-[#2cbb5d]/20 cursor-pointer"
-        >
-          <Share2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Share Card</span>
-        </button>
+          <button
+            onClick={onOpenCardModal}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#2cbb5d] hover:bg-[#22a450] text-[#050505] transition-colors shadow-sm shadow-[#2cbb5d]/20 cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Share Card</span>
+          </button>
         )}
       </div>
     </header>

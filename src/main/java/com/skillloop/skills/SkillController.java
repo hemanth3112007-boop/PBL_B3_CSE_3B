@@ -38,21 +38,18 @@ public class SkillController {
     private final SkillIntelligenceProvider skillIntelligenceProvider;
     private final ClaimAndVerificationService claimService;
     private final ResumeRecordRepository resumeRecordRepository;
-    private final CompanyRoleIntelService companyRoleIntelService;
 
     public SkillController(
             SkillService skillService,
             AiSkillExtractionService aiExtractionService,
             SkillIntelligenceProvider skillIntelligenceProvider,
             ClaimAndVerificationService claimService,
-            ResumeRecordRepository resumeRecordRepository,
-            CompanyRoleIntelService companyRoleIntelService) {
+            ResumeRecordRepository resumeRecordRepository) {
         this.skillService = skillService;
         this.aiExtractionService = aiExtractionService;
         this.skillIntelligenceProvider = skillIntelligenceProvider;
         this.claimService = claimService;
         this.resumeRecordRepository = resumeRecordRepository;
-        this.companyRoleIntelService = companyRoleIntelService;
     }
 
     @GetMapping
@@ -407,20 +404,7 @@ public class SkillController {
         return ResponseEntity.ok(ApiResponse.ok("Job description parsed", new ParsedJdResponse(fileName, trimmed, extracted, summary)));
     }
 
-    public record CompanyRoleRequest(String company, String role) {}
 
-    @PostMapping("/fetch-company-role")
-    @Operation(summary = "Fetch live job requirements for a specific company and role from web career boards / search / employer DB")
-    public ResponseEntity<ApiResponse<CompanyRoleIntelService.CompanyRoleIntelResult>> fetchCompanyRole(
-            @RequestBody CompanyRoleRequest request) {
-        if (request == null || request.company() == null || request.company().isBlank()
-                || request.role() == null || request.role().isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Both company name and job role are required."));
-        }
-        CompanyRoleIntelService.CompanyRoleIntelResult result =
-                companyRoleIntelService.fetchCompanyRoleRequirements(request.company(), request.role());
-        return ResponseEntity.ok(ApiResponse.ok("Company & role requirements fetched", result));
-    }
 
     private String extractSectionSnippet(String content, String keyword) {
         String lower = content.toLowerCase();

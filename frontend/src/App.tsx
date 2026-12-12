@@ -1,28 +1,29 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  PRIMARY_PROFILE, 
-  TARGET_ROLES, 
-  INITIAL_BRIDGE_TOPICS, 
-  DeveloperProfile, 
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
+import {
+  PRIMARY_PROFILE,
+  TARGET_ROLES,
+  INITIAL_BRIDGE_TOPICS,
+  DeveloperProfile,
   TargetRole,
-  SheetTopic 
+  SheetTopic,
 } from './data/mockProfiles';
 import { Sidebar, PageId, PortalMode, WorkspaceEdition } from './components/Sidebar';
 import { WideFooter } from './components/WideFooter';
-import { SkylineHomePage } from './pages/SkylineHomePage';
-import { PortfolioPage } from './pages/PortfolioPage';
-import { SkillGapPage } from './pages/SkillGapPage';
-import { SheetTrackerPage } from './pages/SheetTrackerPage';
-import { JdMatcherPage } from './pages/JdMatcherPage';
-import { ResumeCheckerPage } from './pages/ResumeCheckerPage';
-import { OutcomesTrackerPage } from './pages/OutcomesTrackerPage';
-import { AnalyticsHubPage } from './pages/AnalyticsHubPage';
-import { TraineePortalPage } from './pages/TraineePortalPage';
-import { AdminPortalPage } from './pages/AdminPortalPage';
-import { AdminResumeIntelligencePage } from './pages/AdminResumeIntelligencePage';
-import { SignInPage } from './pages/SignInPage';
-import { ClaimsHubPage } from './pages/ClaimsHubPage';
-import { EmployerPortalPage } from './pages/EmployerPortalPage';
+
+const SkylineHomePage = lazy(() => import('./pages/SkylineHomePage').then((m) => ({ default: m.SkylineHomePage })));
+const PortfolioPage = lazy(() => import('./pages/PortfolioPage').then((m) => ({ default: m.PortfolioPage })));
+const SkillGapPage = lazy(() => import('./pages/SkillGapPage').then((m) => ({ default: m.SkillGapPage })));
+const SheetTrackerPage = lazy(() => import('./pages/SheetTrackerPage').then((m) => ({ default: m.SheetTrackerPage })));
+const JdMatcherPage = lazy(() => import('./pages/JdMatcherPage').then((m) => ({ default: m.JdMatcherPage })));
+const ResumeCheckerPage = lazy(() => import('./pages/ResumeCheckerPage').then((m) => ({ default: m.ResumeCheckerPage })));
+const OutcomesTrackerPage = lazy(() => import('./pages/OutcomesTrackerPage').then((m) => ({ default: m.OutcomesTrackerPage })));
+const AnalyticsHubPage = lazy(() => import('./pages/AnalyticsHubPage').then((m) => ({ default: m.AnalyticsHubPage })));
+const TraineePortalPage = lazy(() => import('./pages/TraineePortalPage').then((m) => ({ default: m.TraineePortalPage })));
+const AdminPortalPage = lazy(() => import('./pages/AdminPortalPage').then((m) => ({ default: m.AdminPortalPage })));
+const AdminResumeIntelligencePage = lazy(() => import('./pages/AdminResumeIntelligencePage').then((m) => ({ default: m.AdminResumeIntelligencePage })));
+const SignInPage = lazy(() => import('./pages/SignInPage').then((m) => ({ default: m.SignInPage })));
+const ClaimsHubPage = lazy(() => import('./pages/ClaimsHubPage').then((m) => ({ default: m.ClaimsHubPage })));
+const EmployerPortalPage = lazy(() => import('./pages/EmployerPortalPage').then((m) => ({ default: m.EmployerPortalPage })));
 import { RecruiterCardModal } from './components/RecruiterCardModal';
 import { LoginModal } from './components/LoginModal';
 import { TopHeader } from './components/TopHeader';
@@ -450,6 +451,7 @@ export default function App() {
           }`}
         >
           <div className="flex-1">
+            <Suspense fallback={<div className="p-8 text-center text-xs font-mono text-neutral-400">Loading workspace...</div>}>
             {activePage === 'signin' && (
               <SignInPage
                 theme={theme}
@@ -594,6 +596,7 @@ export default function App() {
                 onOpenLogin={() => setActivePage('signin')}
               />
             )}
+            </Suspense>
           </div>
 
           {/* Really Wide Modrinth-Style Footer on Other Pages */}

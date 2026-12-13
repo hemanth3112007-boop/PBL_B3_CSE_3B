@@ -75,7 +75,6 @@ public class SecurityConfig {
                                 "/admin-hub",
                                 "/admin-resume-intel",
                                 "/employer-hub",
-                                "/institute-hub",
                                 "/assets/**",
                                 "/*.png",
                                 "/*.ico",

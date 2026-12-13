@@ -21,8 +21,7 @@ public class SpaForwardController {
         "/claims-hub",
         "/admin-hub",
         "/admin-resume-intel",
-        "/employer-hub",
-        "/institute-hub"
+        "/employer-hub"
     })
     public String forwardSpaRoutes() {
         return "forward:/index.html";

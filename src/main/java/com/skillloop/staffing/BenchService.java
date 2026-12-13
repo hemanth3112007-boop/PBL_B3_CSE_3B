@@ -243,7 +243,8 @@ public class BenchService {
     public BenchDtos.SoftLockView createSoftLock(User manager, BenchDtos.CreateSoftLockRequest req) {
         ProjectRole role = projectRoleRepository.findById(req.getProjectRoleId())
                 .orElseThrow(() -> new ResourceNotFoundException("ProjectRole", req.getProjectRoleId()));
-        Trainee employee = traineeRepository.findById(req.getEmployeeId())
+        // Serialize concurrent soft-locks on the same employee row to prevent over-allocation (>100%)
+        Trainee employee = traineeRepository.findByIdForUpdate(req.getEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", req.getEmployeeId()));
         assertProjectAccess(manager, role.getProject());
         assertEmployeeOrgAccess(manager, employee);

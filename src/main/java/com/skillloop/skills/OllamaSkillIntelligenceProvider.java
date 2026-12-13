@@ -7,7 +7,9 @@ import com.skillloop.claims.SkillClaim;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -32,7 +34,6 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
     private static final int MAX_CACHE_ENTRIES = 250;
     private static final long OFFLINE_BACKOFF_SECONDS = 30;
 
-    // Exact system prompts matched to the fine-tuned skillloop Qwen3-4B model
     static final String PROMPT_EXTRACT =
             "You are SkillLoop AI. Extract ONLY skills explicitly supported by the resume text. " +
             "Normalize abbreviations (e.g., K8s -> Kubernetes, PG -> PostgreSQL, JS -> JavaScript, React.js -> React). " +
@@ -73,16 +74,42 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
             @Value("${skillloop.ollama.enabled:true}") boolean enabled,
             @Value("${skillloop.ollama.url:http://localhost:11434/api/chat}") String ollamaUrl,
             @Value("${skillloop.ollama.model:skillloop}") String modelName,
-            @Value("${skillloop.ollama.timeout-seconds:90}") int timeoutSeconds) {
+            @Value("${skillloop.ollama.timeout-seconds:180}") int timeoutSeconds) {
         this.fallback = fallback;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
         this.ollamaUrl = ollamaUrl != null ? ollamaUrl.trim() : "http://localhost:11434/api/chat";
         this.modelName = modelName != null && !modelName.isBlank() ? modelName.trim() : "skillloop";
-        this.timeoutSeconds = Math.max(5, timeoutSeconds);
+        this.timeoutSeconds = Math.max(10, timeoutSeconds);
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void warmUpModelAsync() {
+        if (!enabled) return;
+        Thread t = new Thread(() -> {
+            try {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("model", modelName);
+                body.put("messages", List.of());
+                body.put("keep_alive", "30m");
+                body.put("options", Map.of("num_ctx", 2048));
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(ollamaUrl))
+                        .timeout(Duration.ofSeconds(60))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                log.info("Ollama '{}' background warmup finished (HTTP {})", modelName, resp.statusCode());
+            } catch (Exception ex) {
+                log.debug("Ollama '{}' warmup skipped: {}", modelName, ex.getMessage());
+            }
+        }, "ollama-warmup");
+        t.setDaemon(true);
+        t.start();
     }
 
     @Override
@@ -99,8 +126,8 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
         }
 
         try {
-            String trimmed = text.length() > 8000 ? text.substring(0, 8000) : text;
-            JsonNode root = callOllamaJson(PROMPT_EXTRACT, trimmed);
+            String trimmed = text.length() > 3500 ? text.substring(0, 3500) : text;
+            JsonNode root = callOllamaJson("extract", PROMPT_EXTRACT, trimmed, 448);
             if (root != null && root.has("claims") && root.get("claims").isArray()) {
                 String normResume = normalizeWs(text);
                 List<ExtractedSkillFact> grounded = new ArrayList<>();
@@ -112,13 +139,11 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
                     double conf = Math.max(0.0, Math.min(1.0, n.path("confidence").asDouble(0.85)));
                     if (skill.isEmpty() || quote.isEmpty()) continue;
 
-                    // Verbatim anti-hallucination check matching use_skillloop.py
                     if (normResume.contains(normalizeWs(quote)) && seen.add(skill.toLowerCase())) {
                         grounded.add(new ExtractedSkillFact(skill, quote, conf));
                     }
                 }
 
-                // Accept empty array if model explicitly returned zero claims; fall back only if all claims failed grounding
                 if (!grounded.isEmpty() || root.get("claims").isEmpty()) {
                     ExtractionResult res = new ExtractionResult(grounded, modelName, PROMPT_VERSION, LocalDateTime.now());
                     putBounded(extractCache, hash, res);
@@ -145,8 +170,8 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
         }
 
         try {
-            String trimmed = jobDescription.length() > 8000 ? jobDescription.substring(0, 8000) : jobDescription;
-            JsonNode root = callOllamaJson(PROMPT_JD, trimmed);
+            String cleanedJd = trimJdForExtraction(jobDescription);
+            JsonNode root = callOllamaJson("jd", PROMPT_JD, cleanedJd, 320);
             if (root != null && root.has("required") && root.get("required").isArray()) {
                 List<String> req = readDistinctStringList(root.get("required"));
                 List<String> pref = root.has("preferred") && root.get("preferred").isArray()
@@ -185,7 +210,7 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
         if (cached != null) return Optional.of(cached);
 
         try {
-            JsonNode root = callOllamaJson(PROMPT_RANK, userPrompt.toString().trim());
+            JsonNode root = callOllamaJson("rank", PROMPT_RANK, userPrompt.toString().trim(), 160);
             if (root != null && root.has("ranked_indices") && root.get("ranked_indices").isArray()) {
                 List<Integer> valid = new ArrayList<>();
                 Set<Integer> seen = new HashSet<>();
@@ -241,7 +266,7 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
             List<String> reqSkills = role != null && role.required() != null ? role.required() : List.of();
             sb.append("Required Role Skills: ").append(reqSkills.isEmpty() ? "None" : String.join(", ", reqSkills));
 
-            JsonNode root = callOllamaJson(PROMPT_DIAGNOSE, sb.toString());
+            JsonNode root = callOllamaJson("diagnose", PROMPT_DIAGNOSE, sb.toString(), 160);
             if (root != null) {
                 String exp = root.path("explanation").asText("").trim();
                 if (!exp.isEmpty()) {
@@ -258,13 +283,40 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
         return enabled && Instant.now().isAfter(offlineUntil.get());
     }
 
-    private JsonNode callOllamaJson(String systemPrompt, String userPrompt) throws Exception {
+    private String trimJdForExtraction(String jd) {
+        if (jd == null) return "";
+        String cleaned = jd.trim();
+        String[] footerMarkers = {
+                "equal opportunity", "equal employment opportunity", "applicant privacy",
+                "global applicant privacy", "reasonable accommodation", "we are an equal",
+                "e-verify", "affirmative action", "accommodation for applicants"
+        };
+        String lower = cleaned.toLowerCase();
+        int cutAt = cleaned.length();
+        for (String marker : footerMarkers) {
+            int idx = lower.indexOf(marker);
+            if (idx > 400 && idx < cutAt) {
+                cutAt = idx;
+            }
+        }
+        cleaned = cleaned.substring(0, cutAt).trim();
+        return cleaned.length() > 3000 ? cleaned.substring(0, 3000) : cleaned;
+    }
+
+    private JsonNode callOllamaJson(String task, String systemPrompt, String userPrompt, int maxTokens) throws Exception {
+        long startNs = System.nanoTime();
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("temperature", 0.1);
+        options.put("num_ctx", 2048);
+        options.put("num_predict", maxTokens);
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", modelName);
         body.put("stream", false);
+        body.put("think", false);
         body.put("format", "json");
-        body.put("keep_alive", "15m");
-        body.put("options", Map.of("temperature", 0.1));
+        body.put("keep_alive", "30m");
+        body.put("options", options);
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)
@@ -293,6 +345,15 @@ public class OllamaSkillIntelligenceProvider implements SkillIntelligenceProvide
         }
 
         JsonNode wrapper = objectMapper.readTree(response.body());
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        long loadMs = wrapper.path("load_duration").asLong(0L) / 1_000_000L;
+        int promptTok = wrapper.path("prompt_eval_count").asInt(0);
+        int evalTok = wrapper.path("eval_count").asInt(0);
+        long evalNs = wrapper.path("eval_duration").asLong(0L);
+        double tokPerSec = evalNs > 0 ? (evalTok * 1_000_000_000.0 / evalNs) : 0.0;
+        log.info("Ollama '{}' task={} total={}ms load={}ms prompt={}t gen={}t ({} tok/s)",
+                modelName, task, elapsedMs, loadMs, promptTok, evalTok, String.format("%.1f", tokPerSec));
+
         String content = wrapper.path("message").path("content").asText("").trim();
         if (content.startsWith("```")) {
             content = content.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "").trim();

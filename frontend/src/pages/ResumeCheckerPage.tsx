@@ -195,17 +195,19 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       const requiredSkills = [...res.matchedSkills, ...res.missingSkills];
 
       if (requiredSkills.length > 0) {
-        try {
-          const savedTarget = await PrivateExplorationService.createTargetRole({
-            companyName: targetCompany,
-            roleTitle: targetRole,
-            jobDescriptionText: jobDescription,
-            requiredSkills,
-          });
-          await PrivateExplorationService.analyzeRole(savedTarget.id);
-        } catch {
-          // Non-trainee sessions skip private exploration persistence
-        }
+        void (async () => {
+          try {
+            const savedTarget = await PrivateExplorationService.createTargetRole({
+              companyName: targetCompany,
+              roleTitle: targetRole,
+              jobDescriptionText: jobDescription,
+              requiredSkills,
+            });
+            await PrivateExplorationService.analyzeRole(savedTarget.id);
+          } catch {
+            // Non-trainee sessions skip private exploration persistence
+          }
+        })();
 
         onGapAnalyzed?.({
           company: targetCompany,

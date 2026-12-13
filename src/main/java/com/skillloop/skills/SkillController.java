@@ -99,12 +99,13 @@ public class SkillController {
     @PostMapping("/extract")
     @Operation(summary = "AI-assisted extraction of skills from raw job description or text")
     public ResponseEntity<ApiResponse<SkillDtos.ExtractSkillsResponse>> extractSkills(@Valid @RequestBody SkillDtos.ExtractSkillsRequest request) {
-        SkillIntelligenceProvider.ExtractionResult res = skillIntelligenceProvider.extractFromResume(request.getText());
-        List<String> extracted = res.claims().stream().map(SkillIntelligenceProvider.ExtractedSkillFact::skill).distinct().toList();
-        if (extracted.isEmpty()) {
-            extracted = aiExtractionService.extractSkills(request.getText());
-        }
-        String summary = String.format("Identified %d relevant industry skills via %s (%s)", extracted.size(), res.modelName(), res.promptVersion());
+        SkillIntelligenceProvider.RoleRequirements parsed = skillIntelligenceProvider.parseRole(request.getText());
+        List<String> extracted = parsed != null && parsed.required() != null
+                ? parsed.required().stream().filter(s -> s != null && !s.isBlank()).distinct().toList()
+                : List.of();
+        String model = parsed != null ? parsed.modelName() : "heuristic-regex-v1";
+        String ver = parsed != null ? parsed.promptVersion() : "1.0";
+        String summary = String.format("Identified %d required skills via %s (%s)", extracted.size(), model, ver);
         return ResponseEntity.ok(ApiResponse.ok(new SkillDtos.ExtractSkillsResponse(extracted, summary)));
     }
 
@@ -175,14 +176,15 @@ public class SkillController {
         int wordCount = content.trim().split("\\s+").length;
         String preview = content.trim().length() > 600 ? content.trim().substring(0, 600) + "..." : content.trim();
 
-        // Compare against job description if provided (unified provider + taxonomy fallback)
+        // Compare against job description if provided (unified provider; preserve honest empty result from fine-tuned model)
         List<String> requiredSkills = Collections.emptyList();
         if (jobDescription != null && !jobDescription.isBlank()) {
             SkillIntelligenceProvider.RoleRequirements parsedJd = skillIntelligenceProvider.parseRole(jobDescription);
-            List<String> jdSkills = parsedJd != null && parsedJd.required() != null
-                    ? parsedJd.required().stream().filter(s -> s != null && !s.isBlank()).distinct().toList()
-                    : List.of();
-            requiredSkills = jdSkills.isEmpty() ? aiExtractionService.extractSkills(jobDescription) : jdSkills;
+            if (parsedJd != null && parsedJd.required() != null) {
+                requiredSkills = parsedJd.required().stream().filter(s -> s != null && !s.isBlank()).distinct().toList();
+            } else {
+                requiredSkills = aiExtractionService.extractSkills(jobDescription);
+            }
         }
 
         Set<String> resumeSet = extractedSkills.stream().map(String::toLowerCase).collect(Collectors.toSet());
@@ -209,8 +211,9 @@ public class SkillController {
                                 extractedSkills.size(), fileName)
                         : String.format("Extracted %d verified skills across %d words from '%s'. Add a target Job Description to run ATS skill-gap matching.",
                                 extractedSkills.size(), wordCount, fileName))
-                : String.format("Resume '%s' matches %.1f%% (%d/%d) of target job requirements. Matched: %s. Missing: %s.",
+                : String.format("Resume '%s' matches %.1f%% (%d/%d) of target job requirements [Model: %s]. Matched: %s. Missing: %s.",
                         fileName, matchPct, matched.size(), requiredSkills.size(),
+                        extraction.modelName(),
                         matched.isEmpty() ? "none" : String.join(", ", matched),
                         missing.isEmpty() ? "none" : String.join(", ", missing));
 

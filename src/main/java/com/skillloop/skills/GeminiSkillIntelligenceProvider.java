@@ -6,7 +6,6 @@ import com.skillloop.claims.SkillClaim;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -20,7 +19,6 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Primary
 @Service
 public class GeminiSkillIntelligenceProvider implements SkillIntelligenceProvider {
 

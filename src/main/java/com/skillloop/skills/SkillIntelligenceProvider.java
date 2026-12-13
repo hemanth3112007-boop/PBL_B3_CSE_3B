@@ -34,9 +34,20 @@ public interface SkillIntelligenceProvider {
             String promptVersion
     ) {}
 
+    record RankedListings(
+            String interpretedIntent,
+            List<Integer> rankedIndices,
+            String rejectedReason,
+            String modelName
+    ) {}
+
     ExtractionResult extractFromResume(String text);
 
     RoleRequirements parseRole(String jobDescription);
 
     GapExplanation explainGap(List<SkillClaim> claims, RoleRequirements role);
+
+    default java.util.Optional<RankedListings> rankJobListings(String company, String roleQuery, List<String> titles) {
+        return java.util.Optional.empty();
+    }
 }

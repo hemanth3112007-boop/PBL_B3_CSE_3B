@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,6 +94,7 @@ public class LiveJobListingService {
     private final AiSkillExtractionService aiExtractionService;
     private final JobRequirementRepository jobRequirementRepository;
     private final ObjectMapper objectMapper;
+    private final SkillIntelligenceProvider skillIntelligenceProvider;
     private final HttpClient atsHttpClient;
     private final HttpClient safeUrlClient;
     private final Map<String, BoardSnapshot> boardCache = new ConcurrentHashMap<>();
@@ -101,9 +103,19 @@ public class LiveJobListingService {
             AiSkillExtractionService aiExtractionService,
             JobRequirementRepository jobRequirementRepository,
             ObjectMapper objectMapper) {
+        this(aiExtractionService, jobRequirementRepository, objectMapper, null);
+    }
+
+    @Autowired
+    public LiveJobListingService(
+            AiSkillExtractionService aiExtractionService,
+            JobRequirementRepository jobRequirementRepository,
+            ObjectMapper objectMapper,
+            SkillIntelligenceProvider skillIntelligenceProvider) {
         this.aiExtractionService = aiExtractionService;
         this.jobRequirementRepository = jobRequirementRepository;
         this.objectMapper = objectMapper;
+        this.skillIntelligenceProvider = skillIntelligenceProvider;
         this.atsHttpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NORMAL)
@@ -166,7 +178,7 @@ public class LiveJobListingService {
             );
         }
 
-        List<LiveJobListing> ranked = rankJobsByRole(snapshot.allJobs(), cleanRole);
+        List<LiveJobListing> ranked = rankJobsWithAiOrHeuristic(snapshot.companyName(), snapshot.allJobs(), cleanRole);
         if (ranked.isEmpty()) {
             List<LiveJobListing> fallback = snapshot.allJobs().stream().limit(5).toList();
             return new LiveJobSearchResponse(
@@ -526,6 +538,35 @@ public class LiveJobListingService {
         if (matched.isEmpty()) return List.of();
         List<LiveJobListing> ranked = rankJobsByRole(matched, cleanRole);
         return ranked.isEmpty() ? matched : ranked;
+    }
+
+    private List<LiveJobListing> rankJobsWithAiOrHeuristic(String company, List<LiveJobListing> allJobs, String roleQuery) {
+        if (roleQuery == null || roleQuery.isBlank()) {
+            return allJobs.stream().limit(MAX_RESULTS).toList();
+        }
+        if (skillIntelligenceProvider != null) {
+            // Shortlist up to 25 candidates so the local 4B model ranks quickly and cleanly
+            List<String> expanded = expandRoleTerms(roleQuery);
+            List<LiveJobListing> pool = new ArrayList<>();
+            allJobs.stream()
+                    .map(j -> new ScoredListing(j, scoreTitle(j.title(), roleQuery, expanded)))
+                    .sorted(Comparator.comparingInt(ScoredListing::score).reversed())
+                    .limit(25)
+                    .map(ScoredListing::listing)
+                    .forEach(pool::add);
+
+            List<String> titles = pool.stream().map(LiveJobListing::title).toList();
+            Optional<SkillIntelligenceProvider.RankedListings> aiRank =
+                    skillIntelligenceProvider.rankJobListings(company, roleQuery, titles);
+            if (aiRank.isPresent()) {
+                return aiRank.get().rankedIndices().stream()
+                        .filter(i -> i >= 0 && i < pool.size())
+                        .limit(MAX_RESULTS)
+                        .map(pool::get)
+                        .toList();
+            }
+        }
+        return rankJobsByRole(allJobs, roleQuery);
     }
 
     List<LiveJobListing> rankJobsByRole(List<LiveJobListing> allJobs, String roleQuery) {

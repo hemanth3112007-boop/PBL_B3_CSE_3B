@@ -12,6 +12,7 @@ import { PrivateExplorationService, SkillsService } from '../services/modules';
 import {
   ActiveRoleGapContext,
   JobRequirement,
+  LiveJobListing,
   PrivateExplorationView,
   SavedResumeRecord,
   SkillGapResult,
@@ -43,6 +44,11 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
   const [extracted, setExtracted] = useState<string[]>(activeRoleGap?.requiredSkills || []);
   const [parsingJdFile, setParsingJdFile] = useState(false);
   const [jdFileName, setJdFileName] = useState<string | null>(null);
+  const [jobUrlInput, setJobUrlInput] = useState('');
+  const [searchingLive, setSearchingLive] = useState(false);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+  const [liveListings, setLiveListings] = useState<LiveJobListing[]>([]);
+  const [selectedLiveId, setSelectedLiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const jdFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -113,6 +119,50 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
       requiredSkills,
       result: gap,
     });
+  };
+
+  const applyLiveListing = (item: LiveJobListing) => {
+    setSelectedLiveId(item.id);
+    setSelectedJobId('custom');
+    setCompanyInput(item.company);
+    setRoleInput(item.title);
+    setJdText(item.descriptionText);
+    setJdFileName(null);
+    setResult(null);
+    setPrivateExploration(null);
+    setError('');
+  };
+
+  const handleSearchLiveJobs = async (useUrl = false) => {
+    if (useUrl && !jobUrlInput.trim()) {
+      setError('Paste a direct job URL (https://...) first.');
+      return;
+    }
+    if (!useUrl && !companyInput.trim()) {
+      setError('Enter a company name (e.g., Anthropic, OpenAI, Stripe, Databricks).');
+      return;
+    }
+    setError('');
+    setLiveNotice(null);
+    setSearchingLive(true);
+    try {
+      const resp = await SkillsService.searchLiveJobs(
+        useUrl
+          ? { jobUrl: jobUrlInput.trim(), company: companyInput.trim() || undefined, role: roleInput.trim() || undefined }
+          : { company: companyInput.trim(), role: roleInput.trim() || undefined }
+      );
+      setLiveNotice(resp.message);
+      setLiveListings(resp.listings || []);
+      if (resp.found && resp.listings && resp.listings.length > 0) {
+        applyLiveListing(resp.listings[0]);
+      } else {
+        setSelectedLiveId(null);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to search live career boards.');
+    } finally {
+      setSearchingLive(false);
+    }
   };
 
   const handleUploadJdFile = async (file: File | null) => {
@@ -208,27 +258,13 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
         )}
       </div>
 
-      {/* Target Role Metadata + JD File Upload */}
-      <section className="rounded-2xl border border-emerald-500/25 bg-[#0A0A0A] p-5 space-y-4">
-        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-emerald-400">
-          <Globe className="w-4 h-4" />
-          <span>Target Role Context &amp; JD File Upload (.pdf, .docx, .txt, .md)</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input
-            type="text"
-            value={companyInput}
-            onChange={(e) => setCompanyInput(e.target.value)}
-            placeholder="Target Company (optional, e.g., Rolls-Royce, TCS)"
-            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
-          />
-          <input
-            type="text"
-            value={roleInput}
-            onChange={(e) => setRoleInput(e.target.value)}
-            placeholder="Target Role (optional, e.g., Systems Officer, SWE)"
-            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
-          />
+      {/* Live Career Board Search + Direct Job URL + JD File Upload */}
+      <section className="rounded-2xl border border-sky-500/25 bg-[#0A0A0A] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-sky-400">
+            <Globe className="w-4 h-4" />
+            <span>Live Career Board Search (Greenhouse · Ashby · Lever · Workable)</span>
+          </div>
           <div>
             <input
               ref={jdFileInputRef}
@@ -241,13 +277,86 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
               type="button"
               onClick={() => jdFileInputRef.current?.click()}
               disabled={parsingJdFile}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-black"
+              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-300"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>{parsingJdFile ? 'Parsing JD File…' : 'Upload JD File'}</span>
+              <UploadCloud className="w-3.5 h-3.5" />
+              <span>{parsingJdFile ? 'Parsing JD…' : 'Upload JD File'}</span>
             </button>
           </div>
         </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={companyInput}
+            onChange={(e) => setCompanyInput(e.target.value)}
+            placeholder="Company (e.g., Anthropic, OpenAI, Stripe)"
+            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <input
+            type="text"
+            value={roleInput}
+            onChange={(e) => setRoleInput(e.target.value)}
+            placeholder="Target Role (e.g., SDE, Software Engineer, ML)"
+            className="rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => handleSearchLiveJobs(false)}
+            disabled={searchingLive}
+            className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-black"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{searchingLive ? 'Searching Boards…' : 'Find Live Openings'}</span>
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="url"
+            value={jobUrlInput}
+            onChange={(e) => setJobUrlInput(e.target.value)}
+            placeholder="Or paste any direct job posting URL (https://...) to fetch its JD"
+            className="flex-1 rounded-xl border border-white/10 bg-[#141414] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-emerald-500/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => handleSearchLiveJobs(true)}
+            disabled={searchingLive || !jobUrlInput.trim()}
+            className="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-medium text-neutral-200 disabled:opacity-40"
+          >
+            Fetch URL
+          </button>
+        </div>
+        {liveNotice && (
+          <div className={`rounded-xl border p-3 text-xs ${liveListings.length > 0 ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/25 bg-amber-500/10 text-amber-300'}`}>
+            {liveNotice}
+          </div>
+        )}
+        {liveListings.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+            {liveListings.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => applyLiveListing(item)}
+                className={`text-left p-2.5 rounded-xl border text-xs transition-colors flex items-center justify-between gap-2 ${
+                  selectedLiveId === item.id
+                    ? 'bg-sky-500/15 border-sky-400/50 text-white'
+                    : 'bg-[#141414] border-white/10 text-neutral-300 hover:border-white/25'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{item.title}</div>
+                  <div className="text-[11px] text-neutral-400 truncate">
+                    {item.company}{item.location ? ` · ${item.location}` : ''} · {item.extractedSkills.length} skills
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-sky-300 shrink-0">
+                  {item.source}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {jdFileName && (
           <div className="text-xs font-mono text-emerald-400">
             Loaded JD file: {jdFileName}

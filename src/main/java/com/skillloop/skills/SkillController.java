@@ -38,18 +38,21 @@ public class SkillController {
     private final SkillIntelligenceProvider skillIntelligenceProvider;
     private final ClaimAndVerificationService claimService;
     private final ResumeRecordRepository resumeRecordRepository;
+    private final LiveJobListingService liveJobListingService;
 
     public SkillController(
             SkillService skillService,
             AiSkillExtractionService aiExtractionService,
             SkillIntelligenceProvider skillIntelligenceProvider,
             ClaimAndVerificationService claimService,
-            ResumeRecordRepository resumeRecordRepository) {
+            ResumeRecordRepository resumeRecordRepository,
+            LiveJobListingService liveJobListingService) {
         this.skillService = skillService;
         this.aiExtractionService = aiExtractionService;
         this.skillIntelligenceProvider = skillIntelligenceProvider;
         this.claimService = claimService;
         this.resumeRecordRepository = resumeRecordRepository;
+        this.liveJobListingService = liveJobListingService;
     }
 
     @GetMapping
@@ -410,6 +413,20 @@ public class SkillController {
     }
 
 
+
+    public record LiveJobSearchRequest(String company, String role, String jobUrl) {}
+
+    @PostMapping("/search-live-jobs")
+    @Operation(summary = "Search verified public ATS career feeds (Greenhouse, Ashby, Lever, Workable), SkillLoop DB, or fetch a direct job URL")
+    public ResponseEntity<ApiResponse<LiveJobListingService.LiveJobSearchResponse>> searchLiveJobs(
+            @RequestBody LiveJobSearchRequest request) {
+        if (request == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Provide a company name or direct job URL."));
+        }
+        LiveJobListingService.LiveJobSearchResponse resp =
+                liveJobListingService.searchLiveJobs(request.company(), request.role(), request.jobUrl());
+        return ResponseEntity.ok(ApiResponse.ok(resp.message(), resp));
+    }
 
     private String extractSectionSnippet(String content, String keyword) {
         String lower = content.toLowerCase();

@@ -808,3 +808,25 @@ export interface AlertDispatchResultView {
   alerts: BenchAlertItemView[];
   generatedAt: string;
 }
+
+export interface LiveJobListing {
+  id: string;
+  company: string;
+  title: string;
+  location: string;
+  department: string;
+  source: string;
+  url: string;
+  descriptionText: string;
+  extractedSkills: string[];
+}
+
+export interface LiveJobSearchResponse {
+  found: boolean;
+  company: string;
+  roleQuery: string;
+  source: string;
+  message: string;
+  totalOpeningsScanned: number;
+  listings: LiveJobListing[];
+}

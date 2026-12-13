@@ -17,6 +17,7 @@ import {
   ActiveRoleGapContext,
   MatchLevel,
   JobRequirement,
+  LiveJobListing,
   ResumeCheckResponse,
   SavedResumeRecord,
   ApiRequestError,
@@ -75,6 +76,11 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
 
   const [companyInput, setCompanyInput] = useState('');
   const [roleInput, setRoleInput] = useState('');
+  const [jobUrlInput, setJobUrlInput] = useState('');
+  const [isSearchingLive, setIsSearchingLive] = useState(false);
+  const [liveSearchNotice, setLiveSearchNotice] = useState<string | null>(null);
+  const [liveListings, setLiveListings] = useState<LiveJobListing[]>([]);
+  const [selectedLiveId, setSelectedLiveId] = useState<string | null>(null);
 
   // Editable corrections for saved resume (all 8 backend-supported fields)
   const [editableName, setEditableName] = useState(savedResume?.candidateName || '');
@@ -228,6 +234,50 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       }
     } finally {
       setIsChecking(false);
+    }
+  };
+
+  const applyLiveListing = (item: LiveJobListing) => {
+    userChoseTargetRef.current = true;
+    setSelectedLiveId(item.id);
+    setSelectedJobId('custom');
+    setCompanyInput(item.company);
+    setRoleInput(item.title);
+    setJobDescription(item.descriptionText);
+    setJdFileName(null);
+    setResult(null);
+    setErrorMsg(null);
+  };
+
+  const handleSearchLiveJobs = async (useUrl = false) => {
+    if (useUrl && !jobUrlInput.trim()) {
+      setErrorMsg('Paste a direct job posting URL (https://...) first.');
+      return;
+    }
+    if (!useUrl && !companyInput.trim()) {
+      setErrorMsg('Enter a company name (e.g. Anthropic, OpenAI, Stripe, Databricks) to search live career boards.');
+      return;
+    }
+    setErrorMsg(null);
+    setLiveSearchNotice(null);
+    setIsSearchingLive(true);
+    try {
+      const resp = await SkillsService.searchLiveJobs(
+        useUrl
+          ? { jobUrl: jobUrlInput.trim(), company: companyInput.trim() || undefined, role: roleInput.trim() || undefined }
+          : { company: companyInput.trim(), role: roleInput.trim() || undefined }
+      );
+      setLiveSearchNotice(resp.message);
+      setLiveListings(resp.listings || []);
+      if (resp.found && resp.listings && resp.listings.length > 0) {
+        applyLiveListing(resp.listings[0]);
+      } else {
+        setSelectedLiveId(null);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof ApiRequestError ? err.message : 'Failed to search live job listings.');
+    } finally {
+      setIsSearchingLive(false);
     }
   };
 
@@ -400,15 +450,15 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-emerald-400" />
-                <span>Step 2: Target Job Description (JD-First)</span>
+                <span>Step 2: Live Career Board Listings or Real JD</span>
               </h2>
             </div>
 
-            {/* JD-First: Upload JD File or Label Target Role */}
-            <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-emerald-500/25 space-y-2.5">
+            {/* Live ATS Board Search + Direct Job URL + Upload JD File */}
+            <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-sky-500/25 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-mono text-emerald-400 uppercase">
-                  Upload Real JD (.pdf, .docx, .txt, .md) or Label Custom Role
+                <span className="text-[11px] font-mono text-sky-400 uppercase">
+                  Live ATS Career Search (Greenhouse · Ashby · Lever · Workable)
                 </span>
                 <input
                   ref={jdFileInputRef}
@@ -421,31 +471,98 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                   type="button"
                   onClick={() => jdFileInputRef.current?.click()}
                   disabled={isParsingJdFile}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5"
                 >
-                  {isParsingJdFile ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
-                  <span>{isParsingJdFile ? 'Parsing JD...' : 'Upload JD File'}</span>
+                  {isParsingJdFile ? <RefreshCw className="w-3 h-3 animate-spin" /> : <UploadCloud className="w-3 h-3" />}
+                  <span>{isParsingJdFile ? 'Parsing...' : 'Upload JD File'}</span>
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="text"
                   value={companyInput}
                   onChange={(e) => setCompanyInput(e.target.value)}
-                  placeholder="Target Company (optional, e.g. Rolls-Royce, TCS)"
-                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60"
+                  placeholder="Company (e.g. Anthropic, OpenAI, Stripe)"
+                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500/60"
                 />
                 <input
                   type="text"
                   value={roleInput}
                   onChange={(e) => setRoleInput(e.target.value)}
-                  placeholder="Target Role (optional, e.g. Systems Officer, SWE)"
-                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60"
+                  placeholder="Role (e.g. SDE, Software Engineer, ML)"
+                  className="bg-[#111111] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500/60"
                 />
+                <button
+                  type="button"
+                  onClick={() => handleSearchLiveJobs(false)}
+                  disabled={isSearchingLive}
+                  className="py-2 px-3 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {isSearchingLive ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>{isSearchingLive ? 'Searching...' : 'Find Live Openings'}</span>
+                </button>
               </div>
-              <p className="text-[11px] text-neutral-400">
-                Company &amp; role are labels only — paste or upload the actual JD below to recalculate your match score.
-              </p>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={jobUrlInput}
+                  onChange={(e) => setJobUrlInput(e.target.value)}
+                  placeholder="Or paste any direct job posting URL (https://...) and click Fetch URL"
+                  className="flex-1 bg-[#111111] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500/60"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSearchLiveJobs(true)}
+                  disabled={isSearchingLive || !jobUrlInput.trim()}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-neutral-200 text-xs font-medium disabled:opacity-40"
+                >
+                  Fetch URL
+                </button>
+              </div>
+              {liveSearchNotice && (
+                <div className={`p-2 rounded-lg text-[11px] border ${liveListings.length > 0 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300' : 'bg-amber-500/10 border-amber-500/25 text-amber-300'}`}>
+                  {liveSearchNotice}
+                </div>
+              )}
+              {liveListings.length > 0 && (
+                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                  {liveListings.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => applyLiveListing(item)}
+                      className={`w-full text-left p-2 rounded-lg border text-xs transition-colors flex items-center justify-between gap-2 ${
+                        selectedLiveId === item.id
+                          ? 'bg-sky-500/15 border-sky-400/50 text-white'
+                          : 'bg-[#111111] border-white/10 text-neutral-300 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{item.title}</div>
+                        <div className="text-[10px] text-neutral-400 truncate">
+                          {item.company}{item.location ? ` · ${item.location}` : ''} · {item.extractedSkills.length} skills
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-sky-300">
+                          {item.source}
+                        </span>
+                        {item.url && item.url.startsWith('http') && (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-[10px] text-emerald-400 underline"
+                          >
+                            Open
+                          </a>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
               {jdFileName && (
                 <div className="text-[11px] font-mono text-emerald-300">
                   Loaded JD: {jdFileName}

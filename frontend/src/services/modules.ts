@@ -253,6 +253,12 @@ export const EmploymentService = {
 
 // 4. Skills & Gaps Engine Service
 export const SkillsService = {
+  searchLiveJobs(payload: { company?: string; role?: string; jobUrl?: string }): Promise<import('../types/api').LiveJobSearchResponse> {
+    return apiRequest<import('../types/api').LiveJobSearchResponse>('/skills/search-live-jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   extractDocumentText(file: File): Promise<{ fileName: string; text: string; wordCount: number; extractedSkills: string[] }> {
     const formData = new FormData();
     formData.append('file', file);

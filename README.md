@@ -27,7 +27,7 @@
 
 ---
 
-## 🔭 What is SkillLoopAI?
+##  What is SkillLoopAI?
 
 SkillLoopAI connects three things that are usually run as separate tools: **an individual's career growth**, **an employer's project staffing**, and **an institution's training quality**. It does this inside one platform with two strictly separated organizational scopes (`INSTITUTE` and `COMPANY`) and three **backend-enforced data boundaries**:
 
@@ -57,16 +57,16 @@ flowchart LR
 
 | | |
 | :-- | :-- |
-| 🧪 **Test suite** | **73 / 73** JUnit 5 tests passing across 20 test classes (37.01 s) |
-| 🔒 **Concurrency** | **0%** bench over-allocation under 6 contention bursts (PESSIMISTIC_WRITE row locks) |
-| 🛡️ **Security probes** | **25 / 25** privacy / IDOR calls blocked, **21 / 21** SSRF payloads blocked, **0** HTTP 500s |
-| ⚡ **Throughput** | **127.10 req/s**, 100 / 100 requests OK, 65.60 ms median under 10 concurrent clients |
-| 🧠 **Local AI** | Fine-tuned **Qwen3-4B (Q4_K_M, ~2.5 GB)** running on Ollama, with Gemini and heuristic fallbacks |
-| 🧱 **Codebase** | 149 Java files (~18.5k lines), 28 REST controllers, ~144 endpoints, 32 JPA entities, 10 Flyway migrations |
+|  **Test suite** | **73 / 73** JUnit 5 tests passing across 20 test classes (37.01 s) |
+|  **Concurrency** | **0%** bench over-allocation under 6 contention bursts (PESSIMISTIC_WRITE row locks) |
+|  **Security probes** | **25 / 25** privacy / IDOR calls blocked, **21 / 21** SSRF payloads blocked, **0** HTTP 500s |
+|  **Throughput** | **127.10 req/s**, 100 / 100 requests OK, 65.60 ms median under 10 concurrent clients |
+|  **Local AI** | Fine-tuned **Qwen3-4B (Q4_K_M, ~2.5 GB)** running on Ollama, with Gemini and heuristic fallbacks |
+|  **Codebase** | 149 Java files (~18.5k lines), 28 REST controllers, ~144 endpoints, 32 JPA entities, 10 Flyway migrations |
 
 ---
 
-## 🧊 System Architecture
+##  System Architecture
 
 <div align="center">
 <img src="docs/assets/architecture-3d.svg" alt="SkillLoopAI exploded 3D layered architecture" width="100%"/>
@@ -105,7 +105,7 @@ com.skillloop
 
 ---
 
-## 🔐 Three Data Boundaries, Enforced Server-Side
+##  Three Data Boundaries, Enforced Server-Side
 
 <div align="center">
 <img src="docs/assets/privacy-boundaries-3d.svg" alt="SkillLoopAI three data boundaries in 3D" width="100%"/>
@@ -129,7 +129,7 @@ Verification status is tracked separately (`UNVERIFIED` → `PENDING` → `DELIV
 
 ---
 
-## 🖥️ Three Portals, One App
+##  Three Portals, One App
 
 | Portal | Audience | What you can do |
 | :-- | :-- | :-- |
@@ -139,11 +139,11 @@ Verification status is tracked separately (`UNVERIFIED` → `PENDING` → `DELIV
 
 ---
 
-## 💡 Novelties (Verified Against Prior Art)
+##  Novelties (Verified Against Prior Art)
 
 Every claim below was checked against academic literature (arXiv, Frontiers, Preprints.org, ResearchGate), open-source repositories and commercial platform documentation (audit date **13 Dec 2026**, commit `7be6a17`). We separate what is genuinely distinctive from what is adapted or shared, so the claims stay honest.
 
-### 🟢 Full novelties: distinctive architectural combinations
+###  Full novelties: distinctive architectural combinations
 
 #### 1. Private fault-injection Defense-of-Work gate with a non-auto-confirm guardrail
 Employees privately stress-test a claimed skill against **three AI-generated fault-injection scenarios** (`FAILURE_MODE`, `CONCURRENCY`, `SECURITY`) before exposing anything to an employer. `DefenseGateService.java` enforces a hard guardrail: **passing an AI defense never auto-verifies a `SkillClaim`**. It only lets the employee promote an inspectable `ASSESSMENT` evidence record for **human manager confirmation**.
@@ -178,7 +178,7 @@ Inside one corporate account, `PrivateExplorationService.java` and `SkillClaim.V
 
 > **Prior-art check:** internal talent marketplaces (Fuel50, Workday Talent Marketplace) optimize internal mobility visibility for the employer, and Eightfold Career Hub privacy flags restrict peer-to-peer employee search. Neither gives workers a per-claim privacy firewall for external career benchmarking inside a B2B staffing ledger.
 
-### 🟡 Partial novelties: prior art adapted into tighter engineering
+###  Partial novelties: prior art adapted into tighter engineering
 
 | Novelty | What SkillLoopAI does | Prior art and the real contribution |
 | :-- | :-- | :-- |
@@ -187,7 +187,7 @@ Inside one corporate account, `PrivateExplorationService.java` and `SkillClaim.V
 | **Concurrency-safe bench soft-lock ledger with diagnostic friction buckets** | `PESSIMISTIC_WRITE` row-locked fractional capacity plus verified skill supply and four friction buckets (`ACTIVE_UPSKILLING`, `BLOCKED_BY_SOFT_HOLD`, `ROLLING_OFF_UNMATCHED`, `IDLE_NEEDS_ASSIGNMENT`) that link *why* capacity is blocked to assigned training. | Soft booking and bench views are standard in PSA tools such as Kantata SX. *Contribution:* coupling them with verified claims and friction diagnostics. |
 | **Closed-loop institutional training, conflict-flagged audits and curriculum feedback** | Courses, batches, revocable certifications, 3/6/12-month follow-ups and conflict-flagged employer verification audits feed corporate demand into curriculum recommendations. | Market-to-curriculum alignment is well studied (Align My Curriculum, 2019; arXiv:2604.06342). *Contribution:* bridging conflict-flagged audits and live bench demand in one codebase. |
 
-### 🔵 Shared capabilities: solid foundation, not unique inventions
+###  Shared capabilities: solid foundation, not unique inventions
 
 | Capability | Where it lives | Established prior art |
 | :-- | :-- | :-- |
@@ -199,7 +199,7 @@ Inside one corporate account, `PrivateExplorationService.java` and `SkillClaim.V
 | CSV / webhook sync, alerts, RBAC and JWT security | `BenchIntegrationService`, `config/` | Standard enterprise B2B SaaS baseline (Kantata SX, Workday, BambooHR) |
 
 <details>
-<summary><b>📚 Verified prior-art sources (click to expand)</b></summary>
+<summary><b> Verified prior-art sources (click to expand)</b></summary>
 
 1. Job Skill Extraction via LLM-Centric Multi-Module Framework (arXiv, Apr 2026): https://arxiv.org/pdf/2604.21525
 2. Automated Skill Decomposition Meets Expert Ontologies (arXiv, Oct 2025): https://arxiv.org/html/2510.11313v1
@@ -220,7 +220,7 @@ Inside one corporate account, `PrivateExplorationService.java` and `SkillClaim.V
 
 ---
 
-## 🧠 The Local AI Engine
+##  The Local AI Engine
 
 SkillLoopAI runs a **fine-tuned `Qwen3-4B-Instruct-2507`** (`Q4_K_M`, ~2.5 GB) locally through Ollama. `OllamaSkillIntelligenceProvider` is the `@Primary` provider and degrades gracefully when the model is offline.
 
@@ -267,11 +267,11 @@ Start Spring Boot and it warms up `skillloop` automatically at `http://localhost
 
 ---
 
-## 🧪 Tests & Benchmarks
+##  Tests & Benchmarks
 
 All numbers below come from commit **`7be6a17`** on **Java 21 / Spring Boot 3.4.2**, using a freshly packaged single-server JAR on a clean H2 database. The test machine had no GPU or Ollama daemon, so live HTTP benchmarks ran in **deterministic Java heuristic fallback mode** (Ollama and Gemini offline).
 
-### ✅ Build & test verification
+###  Build & test verification
 
 | Metric | Old baseline | Commit `7be6a17` | Notes |
 | :-- | :-- | :-- | :-- |
@@ -280,7 +280,7 @@ All numbers below come from commit **`7be6a17`** on **Java 21 / Spring Boot 3.4.
 | **Flyway V1–V10 migration** | not benchmarked | **10 / 10 in 0.220 s** (PostgreSQL mode) / **0.203 s** (H2) | Cold boot with `spring.jpa.hibernate.ddl-auto=validate` |
 
 <details>
-<summary><b>🗂️ Test classes (20)</b></summary>
+<summary><b> Test classes (20)</b></summary>
 
 | Area | Test classes |
 | :-- | :-- |
@@ -293,7 +293,7 @@ All numbers below come from commit **`7be6a17`** on **Java 21 / Spring Boot 3.4.
 
 </details>
 
-### 🛡️ Policy enforcement, concurrency & security
+###  Policy enforcement, concurrency & security
 
 Every Phase 1–4 invariant and previously reported defect was exercised through **real HTTP calls** against the booted server (port `18090`). Every suite reached **100.0%** pass or block accuracy with **zero HTTP 500 errors**.
 
@@ -301,7 +301,7 @@ Every Phase 1–4 invariant and previously reported defect was exercised through
 <img src="docs/assets/bench-enforcement.svg" alt="Policy enforcement benchmark results" width="100%"/>
 </div>
 
-### 🔒 Bench soft-lock contention (V8)
+###  Bench soft-lock contention (V8)
 
 To prove that `TraineeRepository.findByIdForUpdate` (`PESSIMISTIC_WRITE`) removes double-booking, six simultaneous bursts of 60% soft-lock requests were fired at a 100%-available employee (five 2-thread bursts and one 5-thread burst, releasing the winning lock between bursts).
 
@@ -324,7 +324,7 @@ flowchart LR
 
 The full lifecycle (lock → convert → release → sweep) passed **4 / 4** transitions with HTTP 200.
 
-### ⚡ End-to-end API latency & concurrent load
+###  End-to-end API latency & concurrent load
 
 Latency was measured over 30 sequential requests per endpoint, then a **10-client, 100-request** sustained workload mixed `GET /api/staffing/bench/overview` and `GET /api/claims/me`. All 100 requests succeeded in **0.787 s**.
 
@@ -340,7 +340,7 @@ Latency was measured over 30 sequential requests per endpoint, then a **10-clien
 | `GET /api/staffing/bench/overview` | 30 req | 100% (30 / 30) | 31.50 / 32.16 | 49.69 |
 | **10-client concurrent load** (127.10 req/s) | 100 req in 0.787 s | 100% (100 / 100) | 65.60 / 75.40 | 141.27 |
 
-### 🧠 Local SLM GPU benchmarks (pending)
+###  Local SLM GPU benchmarks (pending)
 
 The fine-tuned `skillloop` model needs a GPU host, so these results are reserved until they are run locally (Qwen3-4B-Instruct-2507 Q4_K_M, `num_ctx: 2048`, `think: false`).
 
@@ -352,7 +352,7 @@ The fine-tuned `skillloop` model needs a GPU host, so these results are reserved
 | Evidence-grounded gap diagnosis (`diagnose`) | ⏳ | ⏳ | ⏳ | ⏳ |
 | Verbatim filter & SHA-256 cache speedup | ⏳ | ⏳ | ⏳ | ⏳ |
 
-### 🔁 Reproduce the measurements
+###  Reproduce the measurements
 
 ```bash
 # Start the app, then in another terminal:
@@ -362,7 +362,7 @@ python reports/measure_load.py    http://localhost:8080   # concurrent load & th
 
 ---
 
-## 🧰 Tech Stack
+##  Tech Stack
 
 <div align="center">
 
@@ -380,7 +380,7 @@ python reports/measure_load.py    http://localhost:8080   # concurrent load & th
 
 ---
 
-## 🚀 Quick Start
+##  Quick Start
 
 ### Prerequisites
 - **Java 21 LTS** or higher
@@ -447,7 +447,7 @@ npm run build        # production frontend bundle
 
 ---
 
-## 🔌 API Overview
+##  API Overview
 
 Interactive docs live at `/swagger-ui.html`. Route groups:
 
@@ -462,7 +462,7 @@ Interactive docs live at `/swagger-ui.html`. Route groups:
 | **Outcomes & insight** | `/api/employment`, `/api/follow-ups`, `/api/recommendations`, `/api/analytics`, `/api/audit-events` |
 
 <details>
-<summary><b>🗄️ Database migrations (Flyway V1 → V10)</b></summary>
+<summary><b> Database migrations (Flyway V1 → V10)</b></summary>
 
 | Version | Migration |
 | :-- | :-- |
@@ -481,7 +481,7 @@ Interactive docs live at `/swagger-ui.html`. Route groups:
 
 ---
 
-## 📁 Repository Structure
+##  Repository Structure
 
 ```text
 PBL_B3_CSE_3B/
@@ -503,7 +503,7 @@ PBL_B3_CSE_3B/
 
 ---
 
-## 🧭 Known Limitations & Roadmap
+##  Known Limitations & Roadmap
 
 We list these openly because they came out of our own audit.
 
@@ -514,7 +514,7 @@ We list these openly because they came out of our own audit.
 
 ---
 
-## 👥 Team
+##  Team
 
 **PBL Project Work (`BCS306`) · Group B3 · Department of Computer Science & Engineering, Section CSE-3B**
 **Dayananda Sagar Academy of Technology and Management (DSATM), Bengaluru**

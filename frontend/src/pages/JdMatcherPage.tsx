@@ -263,7 +263,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-sky-400">
             <Globe className="w-4 h-4" />
-            <span>Live Career Board Search (Greenhouse · Ashby · Lever · Workable)</span>
+            <span>Live Career Board Search (Greenhouse · Ashby · Lever · Workable · Workday)</span>
           </div>
           <div>
             <input

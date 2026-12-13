@@ -458,7 +458,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-sky-500/25 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-mono text-sky-400 uppercase">
-                  Live ATS Career Search (Greenhouse · Ashby · Lever · Workable)
+                  Live ATS Career Search (Greenhouse · Ashby · Lever · Workable · Workday)
                 </span>
                 <input
                   ref={jdFileInputRef}

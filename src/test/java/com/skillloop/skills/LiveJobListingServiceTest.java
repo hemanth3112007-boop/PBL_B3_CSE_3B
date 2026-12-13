@@ -80,4 +80,16 @@ class LiveJobListingServiceTest {
         assertThat(res.listings()).hasSize(1);
         assertThat(res.listings().get(0).extractedSkills()).contains("SQL", "Python", "Power BI");
     }
+
+    @Test
+    void workdayDirectoryResolvesEnterpriseBoardsAndCommonTypos() {
+        var rr1 = service.resolveWorkdayBoard("Rolls-Royce");
+        var rr2 = service.resolveWorkdayBoard("Roll Royce");
+        var nv = service.resolveWorkdayBoard("NVIDIA");
+        assertThat(rr1).isNotNull();
+        assertThat(rr1.tenant()).isEqualTo("rollsroyce");
+        assertThat(rr2).isEqualTo(rr1);
+        assertThat(nv).isNotNull();
+        assertThat(nv.site()).isEqualTo("NVIDIAExternalCareerSite");
+    }
 }

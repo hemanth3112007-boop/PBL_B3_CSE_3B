@@ -90,6 +90,19 @@ public class LiveJobListingService {
 
     private record BoardSnapshot(String companyName, String source, List<LiveJobListing> allJobs, Instant fetchedAt) {}
     private record ScoredListing(LiveJobListing listing, int score) {}
+    record WorkdayBoard(String displayName, String tenant, String wdHost, String site) {}
+
+    private static final Map<String, WorkdayBoard> WORKDAY_BOARDS = Map.ofEntries(
+            Map.entry("rollsroyce", new WorkdayBoard("Rolls-Royce", "rollsroyce", "wd3", "professional")),
+            Map.entry("rollroyce", new WorkdayBoard("Rolls-Royce", "rollsroyce", "wd3", "professional")),
+            Map.entry("rollsroyceplc", new WorkdayBoard("Rolls-Royce", "rollsroyce", "wd3", "professional")),
+            Map.entry("nvidia", new WorkdayBoard("NVIDIA", "nvidia", "wd5", "NVIDIAExternalCareerSite")),
+            Map.entry("boeing", new WorkdayBoard("Boeing", "boeing", "wd1", "EXTERNAL_CAREERS")),
+            Map.entry("airbus", new WorkdayBoard("Airbus", "ag", "wd3", "Airbus")),
+            Map.entry("intel", new WorkdayBoard("Intel", "intel", "wd1", "External")),
+            Map.entry("adobe", new WorkdayBoard("Adobe", "adobe", "wd5", "external_experienced")),
+            Map.entry("salesforce", new WorkdayBoard("Salesforce", "salesforce", "wd1", "External_Career_Site"))
+    );
 
     private final AiSkillExtractionService aiExtractionService;
     private final JobRequirementRepository jobRequirementRepository;
@@ -153,8 +166,17 @@ public class LiveJobListingService {
             );
         }
 
-        // 2. Check cached live board snapshot
+        // 2. Check verified Workday public CXS boards (supports server-side searchText)
         String cacheKey = normalizeCompact(cleanCompany);
+        WorkdayBoard wdBoard = resolveWorkdayBoard(cleanCompany);
+        if (wdBoard != null) {
+            LiveJobSearchResponse wdResp = searchWorkdayBoard(wdBoard, cleanRole);
+            if (wdResp != null) {
+                return wdResp;
+            }
+        }
+
+        // 3. Check cached live board snapshot (Greenhouse / Ashby / Lever / Workable)
         BoardSnapshot snapshot = boardCache.get(cacheKey);
         if (snapshot == null || Instant.now().minusSeconds(CACHE_TTL_SECONDS).isAfter(snapshot.fetchedAt())) {
             snapshot = fetchVerifiedPublicBoard(cleanCompany);
@@ -172,7 +194,7 @@ public class LiveJobListingService {
                     cleanCompany,
                     cleanRole,
                     "NOT_FOUND",
-                    String.format("No public Greenhouse, Ashby, Lever, or Workable career board was found for '%s'. This company likely hosts jobs on a closed portal (e.g. Workday). Paste the direct job posting URL or upload/paste the JD below.", cleanCompany),
+                    String.format("No public Greenhouse, Ashby, Lever, Workable, or indexed Workday board was found for '%s'. Paste the direct job posting URL (including any myworkdayjobs.com link) or upload/paste the JD below.", cleanCompany),
                     0,
                     List.of()
             );
@@ -480,6 +502,25 @@ public class LiveJobListingService {
             } catch (Exception ignored) {}
         }
 
+        // Direct Workday job URL -> hit official public CXS detail JSON API cleanly
+        Matcher wdHostMatcher = Pattern.compile("^([^.]+)\\.(wd\\d+)\\.myworkdayjobs\\.com$").matcher(host);
+        if (wdHostMatcher.matches()) {
+            String tenant = wdHostMatcher.group(1);
+            String wdHost = wdHostMatcher.group(2);
+            String cleanPath = path.replaceFirst("^/[a-zA-Z]{2}-[a-zA-Z]{2}/", "/").replaceFirst("/apply/?$", "");
+            Matcher wdPathMatcher = Pattern.compile("^/([^/]+)(/job/.+)$").matcher(cleanPath);
+            if (wdPathMatcher.matches()) {
+                String site = wdPathMatcher.group(1);
+                String externalPath = wdPathMatcher.group(2);
+                String comp = (companyHint != null && !companyHint.isBlank()) ? companyHint.trim() : tenant;
+                LiveJobListing item = fetchWorkdayJobDetail(tenant, wdHost, site, comp, externalPath, roleHint, "");
+                if (item != null) {
+                    return new LiveJobSearchResponse(true, item.company(), item.title(), "WORKDAY",
+                            "Loaded live job posting directly from Workday.", 1, List.of(item));
+                }
+            }
+        }
+
         // Generic public job page fetch (with safe redirect checking + JSON-LD JobPosting extraction)
         try {
             String html = fetchPublicPageSafely(url);
@@ -765,6 +806,134 @@ public class LiveJobListingService {
             return (status >= 200 && status < 300) ? resp.body() : null;
         }
         return null;
+    }
+
+    WorkdayBoard resolveWorkdayBoard(String cleanCompany) {
+        String key = normalizeCompact(cleanCompany);
+        if (key.isEmpty()) return null;
+        return WORKDAY_BOARDS.get(key);
+    }
+
+    private LiveJobSearchResponse searchWorkdayBoard(WorkdayBoard board, String cleanRole) {
+        try {
+            String baseUrl = String.format("https://%s.%s.myworkdayjobs.com/wday/cxs/%s/%s",
+                    board.tenant(), board.wdHost(), board.tenant(), board.site());
+            String searchUrl = baseUrl + "/jobs";
+            String queryText = cleanRole != null ? cleanRole.trim() : "";
+
+            JsonNode listRoot = postWorkdaySearch(searchUrl, queryText);
+            boolean usedFallbackQuery = false;
+            if (listRoot == null || !listRoot.path("jobPostings").isArray() || listRoot.path("jobPostings").isEmpty()) {
+                if (!queryText.isEmpty()) {
+                    listRoot = postWorkdaySearch(searchUrl, "");
+                    usedFallbackQuery = true;
+                }
+            }
+            if (listRoot == null || !listRoot.path("jobPostings").isArray() || listRoot.path("jobPostings").isEmpty()) {
+                return null;
+            }
+
+            int total = listRoot.path("total").asInt(listRoot.path("jobPostings").size());
+            JsonNode postings = listRoot.path("jobPostings");
+            List<JsonNode> candidates = new ArrayList<>();
+            for (JsonNode p : postings) {
+                if (!p.path("title").asText("").isBlank() && !p.path("externalPath").asText("").isBlank()) {
+                    candidates.add(p);
+                }
+            }
+            if (candidates.isEmpty()) return null;
+
+            // Let fine-tuned skillloop rank the Workday titles if we have a role query
+            List<JsonNode> chosen = candidates;
+            if (!queryText.isEmpty() && skillIntelligenceProvider != null) {
+                List<String> titles = candidates.stream().map(n -> n.path("title").asText("")).toList();
+                Optional<SkillIntelligenceProvider.RankedListings> aiRank =
+                        skillIntelligenceProvider.rankJobListings(board.displayName(), queryText, titles);
+                if (aiRank.isPresent() && !aiRank.get().rankedIndices().isEmpty()) {
+                    chosen = aiRank.get().rankedIndices().stream()
+                            .filter(i -> i >= 0 && i < candidates.size())
+                            .map(candidates::get)
+                            .toList();
+                }
+            }
+
+            List<LiveJobListing> listings = new ArrayList<>();
+            int maxFetch = Math.min(6, chosen.size());
+            for (int i = 0; i < maxFetch; i++) {
+                JsonNode p = chosen.get(i);
+                String title = p.path("title").asText("").trim();
+                String extPath = p.path("externalPath").asText("").trim();
+                String loc = p.path("locationsText").asText("").trim();
+                LiveJobListing detail = fetchWorkdayJobDetail(
+                        board.tenant(), board.wdHost(), board.site(), board.displayName(), extPath, title, loc);
+                if (detail != null) {
+                    listings.add(detail);
+                }
+            }
+            if (listings.isEmpty()) return null;
+
+            String msg = usedFallbackQuery
+                    ? String.format("Scanned %d live openings at %s (WORKDAY), none matched '%s' directly. Showing %d current openings.",
+                            total, board.displayName(), queryText, listings.size())
+                    : String.format("Found %d matching live opening(s) out of %d at %s via WORKDAY. Select a listing below to load its full JD.",
+                            listings.size(), total, board.displayName());
+            return new LiveJobSearchResponse(true, board.displayName(), queryText, "WORKDAY", msg, total, listings);
+        } catch (Exception e) {
+            log.warn("Workday search failed for '{}': {}", board.displayName(), e.getMessage());
+            return null;
+        }
+    }
+
+    private JsonNode postWorkdaySearch(String searchUrl, String searchText) throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("appliedFacets", Map.of());
+        payload.put("limit", 20);
+        payload.put("offset", 0);
+        payload.put("searchText", searchText != null ? searchText : "");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(searchUrl))
+                .timeout(Duration.ofSeconds(8))
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
+                .build();
+        HttpResponse<String> resp = atsHttpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) return null;
+        return objectMapper.readTree(resp.body());
+    }
+
+    private LiveJobListing fetchWorkdayJobDetail(
+            String tenant, String wdHost, String site, String companyDisplay,
+            String externalPath, String fallbackTitle, String fallbackLocation) {
+        try {
+            String apiUrl = String.format("https://%s.%s.myworkdayjobs.com/wday/cxs/%s/%s%s",
+                    tenant, wdHost, tenant, site, externalPath);
+            HttpResponse<String> resp = getAtsJson(apiUrl);
+            if (resp == null || resp.statusCode() != 200) return null;
+
+            JsonNode info = objectMapper.readTree(resp.body()).path("jobPostingInfo");
+            if (info.isMissingNode()) return null;
+
+            String title = info.path("title").asText(fallbackTitle != null ? fallbackTitle : "Job Posting").trim();
+            String location = info.path("location").asText(fallbackLocation != null ? fallbackLocation : "").trim();
+            String desc = cleanHtmlToPlainText(info.path("jobDescription").asText(""));
+            if (desc.isEmpty()) desc = title + " at " + companyDisplay;
+            String publicUrl = info.path("externalUrl").asText("").trim();
+            if (publicUrl.isEmpty()) {
+                publicUrl = String.format("https://%s.%s.myworkdayjobs.com/en-US/%s%s", tenant, wdHost, site, externalPath);
+            }
+            String reqId = info.path("jobReqId").asText(Integer.toHexString(externalPath.hashCode()));
+            String trimmed = truncate(desc, MAX_DESC_CHARS);
+            return new LiveJobListing(
+                    "wd-" + reqId, companyDisplay, title, location, "", "WORKDAY", publicUrl,
+                    trimmed, aiExtractionService.extractSkills(title + "\n" + trimmed)
+            );
+        } catch (Exception e) {
+            log.debug("Workday job detail fetch failed for '{}': {}", externalPath, e.getMessage());
+            return null;
+        }
     }
 
     private HttpResponse<String> getAtsJson(String url) throws Exception {

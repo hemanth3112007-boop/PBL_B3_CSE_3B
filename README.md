@@ -518,7 +518,7 @@ We list these openly because they came out of our own audit.
 
 **PBL Project Work (`BCS306`) · Group B3 · Department of Computer Science & Engineering, Section CSE-3B**
 **Dayananda Sagar Academy of Technology and Management (DSATM), Bengaluru**
-**Project guide:** Dr. Jyothis K P
+**Project guide:** Mr. Jyothis K P
 
 | Student | USN | Focus area |
 | :-- | :-- | :-- |

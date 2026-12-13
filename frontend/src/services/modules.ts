@@ -27,7 +27,6 @@ import {
   ResumeCheckResponse,
   JobRequirement,
   SavedResumeRecord,
-  CompanyRoleIntelResult,
   ParsedJdResponse,
   LearningProgressItem,
   ProgressStatus,
@@ -312,12 +311,6 @@ export const SkillsService = {
     });
   },
 
-  async fetchCompanyRoleIntel(company: string, role: string): Promise<CompanyRoleIntelResult> {
-    return apiRequest<CompanyRoleIntelResult>('/skills/fetch-company-role', {
-      method: 'POST',
-      body: JSON.stringify({ company, role }),
-    });
-  },
 
   async analyzeGap(traineeSkills: string[], requiredSkills: string[]): Promise<SkillGapResult> {
     const raw = await apiRequest<SkillGapResultRaw>('/skill-gap/instant', {

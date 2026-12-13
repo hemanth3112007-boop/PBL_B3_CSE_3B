@@ -379,7 +379,7 @@ export const OutcomesTrackerPage: React.FC<OutcomesTrackerPageProps> = ({
 
       {/* Employment Outcomes & Verification Evidence */}
       {!isEmployerOrManager && (<>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Employment Outcomes */}
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2">

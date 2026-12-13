@@ -163,7 +163,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
 
         {companyMetrics && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
                 <div className="text-xs font-mono text-neutral-400 uppercase">Projects / Roles</div>
                 <div className="text-3xl font-bold text-white mt-1">{companyMetrics.totalProjects} / {companyMetrics.totalProjectRoles}</div>
@@ -182,7 +182,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-rose-300">Unfilled Project Skills (0 Verified Supply)</h2>
                 <div className="flex flex-wrap gap-2">
@@ -245,7 +245,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
 
       {/* KPI Cards */}
       {overview && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-[#111111] border border-white/10 rounded-2xl p-4">
             <div className="text-xs font-mono text-neutral-400 uppercase">Total Trainees</div>
             <div className="text-3xl font-bold text-white mt-1">{overview.totalTrainees}</div>
@@ -278,7 +278,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
       )}
 
       {/* Longitudinal Retention & Salary Bands */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-emerald-400" />
@@ -329,7 +329,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
                 <MapPin className="w-3.5 h-3.5 text-amber-400" />
                 <span>District Employment Breakdown</span>
               </h3>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 {districts.map((d) => (
                   <div key={d.district} className="p-2.5 rounded-xl bg-[#0A0A0A] border border-white/5 text-xs">
                     <div className="font-semibold text-white">{d.district}</div>
@@ -345,7 +345,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
       </div>
 
       {/* Course Performance Scorecard & Top Skill Gaps */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <h2 className="text-sm font-semibold text-white">Course Employment-Quality Scorecard</h2>
           <div className="space-y-3">
@@ -410,7 +410,7 @@ export const AnalyticsHubPage: React.FC<AnalyticsHubPageProps> = ({
           {(['title', 'targetCohort', 'suggestedTopics', 'justification', 'hypothesisNote'] as const).map(field => <input key={field} required={field === 'title'} value={draft[field]} onChange={event => setDraft({ ...draft, [field]: event.target.value })} placeholder={field.replace(/([A-Z])/g, ' $1')} className="rounded-lg border border-white/10 bg-[#141414] p-2 text-sm text-white placeholder:text-neutral-500" />)}
           <button className="rounded-lg bg-[#2cbb5d] px-4 py-2 text-sm font-semibold text-black">Propose recommendation</button>
         </form>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-1 lg:grid-cols-2 gap-4">
           {recommendations.map((rec, idx) => (
             <div key={rec.id ?? idx} className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2.5">
               <div className="flex items-start justify-between gap-2">

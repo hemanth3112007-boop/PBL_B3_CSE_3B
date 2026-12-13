@@ -284,7 +284,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-3 gap-3">
           <input
             type="text"
             value={companyInput}
@@ -332,7 +332,7 @@ export const JdMatcherPage: React.FC<JdMatcherPageProps> = ({
           </div>
         )}
         {liveListings.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 md:grid-cols-1 lg:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
             {liveListings.map((item) => (
               <button
                 key={item.id}

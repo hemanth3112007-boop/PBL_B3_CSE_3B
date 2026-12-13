@@ -215,7 +215,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
       </div>
 
       {/* Core trainee administration actions */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-1 md:grid-cols-3 gap-4">
         <form onSubmit={createTrainee} className="xl:col-span-2 bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -229,7 +229,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
               <input type="file" accept=".csv,text/csv" className="sr-only" onChange={importCsv} />
             </label>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 md:grid-cols-3 gap-2.5">
             {([
               ['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'],
               ['phone', 'Phone'], ['district', 'District'], ['educationLevel', 'Education level'],
@@ -337,7 +337,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
           <span className="text-[11px] font-mono text-sky-300">Live Database Metrics</span>
         </div>
         {overview ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl bg-[#0A0A0A] border border-white/10 space-y-2">
               <div className="text-xs font-mono text-neutral-400 uppercase">Program Scale &amp; Completion</div>
               <div className="text-2xl font-bold text-neutral-100">{overview.totalTrainees} Trainees</div>
@@ -446,7 +446,7 @@ export const AdminPortalPage: React.FC<AdminPortalPageProps> = ({
       </div>
 
       {/* Institutes & Courses + Employer Requirements */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-3">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2">
             <Building2 className="w-4 h-4 text-emerald-400" />

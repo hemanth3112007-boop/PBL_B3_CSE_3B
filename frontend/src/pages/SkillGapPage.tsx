@@ -131,7 +131,7 @@ export const SkillGapPage: React.FC<Props> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-1 md:grid-cols-3 gap-6">
           <div className="lg:col-span-1 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 space-y-4">
             <div>
               <div className="text-[11px] font-mono uppercase text-[#94A3B8]">Your evidence</div>
@@ -203,7 +203,7 @@ export const SkillGapPage: React.FC<Props> = ({
                   </span>
                 </div>
                 <p className="text-sm text-[#94A3B8] mt-3">{result.aiExplanation}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-1 lg:grid-cols-2 gap-5 mt-6">
                   <div>
                     <h2 className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
                       <CheckCircle2 className="w-4 h-4" /> Matched ({result.matchedSkills.length})

@@ -323,7 +323,7 @@ export const EmployerPortalPage: React.FC<EmployerPortalPageProps> = ({ onShowTo
 
       {activeTab === 'bench' && benchOverview && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:grid-cols-6">
             <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
               <div className="text-[11px] font-mono uppercase text-slate-400">Org Workforce</div>
               <div className="mt-1 text-2xl font-bold text-white">{benchOverview.totalOrgEmployees}</div>

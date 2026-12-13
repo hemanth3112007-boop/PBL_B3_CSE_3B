@@ -1,3 +1,69 @@
 @import "tailwindcss";
 @import "./styles/theme.css";
 @import "./styles/bento.css";
+
+/* === SKILLLOOP LIGHT-MODE & OVERFLOW FIX START === */
+html, body, #root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+main, section, .grid > * {
+  min-width: 0;
+}
+
+html.light input[type="text"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input[type="password"], input[type="search"], input:not([type]), textarea, select,
+[data-theme="light"] input[type="text"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input[type="password"], input[type="search"], input:not([type]), textarea, select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light input::placeholder, textarea::placeholder,
+[data-theme="light"] input::placeholder, textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Readable dark headings/KPIs on light cards */
+html.light .text-white,
+[data-theme="light"] .text-white {
+  color: #0f172a !important;
+}
+
+/* Keep white text on solid primary/accent buttons */
+html.light button.bg-sky-500, button.bg-sky-600, button.bg-blue-500, button.bg-blue-600, button.bg-purple-500, button.bg-purple-600, button.bg-indigo-500, button.bg-indigo-600, button.bg-emerald-500, button.bg-emerald-600, button.bg-rose-500, button.bg-rose-600, a.bg-sky-600, a.bg-purple-600, [class*="bg-gradient-"],
+[data-theme="light"] button.bg-sky-500, button.bg-sky-600, button.bg-blue-500, button.bg-blue-600, button.bg-purple-500, button.bg-purple-600, button.bg-indigo-500, button.bg-indigo-600, button.bg-emerald-500, button.bg-emerald-600, button.bg-rose-500, button.bg-rose-600, a.bg-sky-600, a.bg-purple-600, [class*="bg-gradient-"] {
+  color: #ffffff !important;
+}
+
+/* High-contrast pill & badge colors in light mode (fixes Import CSV, Unfilled Skills, Scarce Skills) */
+html.light .text-rose-200, .text-rose-300, .text-rose-400,
+[data-theme="light"] .text-rose-200, .text-rose-300, .text-rose-400 {
+  color: #be123c !important;
+}
+
+html.light .text-amber-200, .text-amber-300, .text-amber-400,
+[data-theme="light"] .text-amber-200, .text-amber-300, .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .text-purple-200, .text-purple-300, .text-purple-400,
+[data-theme="light"] .text-purple-200, .text-purple-300, .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+html.light .text-sky-200, .text-sky-300, .text-sky-400,
+[data-theme="light"] .text-sky-200, .text-sky-300, .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+html.light .text-emerald-200, .text-emerald-300, .text-emerald-400,
+[data-theme="light"] .text-emerald-200, .text-emerald-300, .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .text-neutral-200, .text-neutral-300, .text-slate-200, .text-slate-300,
+[data-theme="light"] .text-neutral-200, .text-neutral-300, .text-slate-200, .text-slate-300 {
+  color: #334155 !important;
+}
+/* === SKILLLOOP LIGHT-MODE & OVERFLOW FIX END === */

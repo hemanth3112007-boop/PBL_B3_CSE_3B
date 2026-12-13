@@ -72,7 +72,7 @@ export const AdminResumeIntelligencePage: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -153,7 +153,7 @@ export const AdminResumeIntelligencePage: React.FC = () => {
             </p>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-center">
                 <div className="p-3 rounded-xl bg-[#0A0A0A] border border-white/10">
                   <div className="text-[11px] font-mono text-neutral-400">WORD COUNT</div>
                   <div className="text-xl font-bold text-white mt-1">{result.wordCount}</div>
@@ -182,7 +182,7 @@ export const AdminResumeIntelligencePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 text-xs">
                 {[
                   { label: 'Email', ok: result.qualityChecks.hasEmail },
                   { label: 'Phone', ok: result.qualityChecks.hasPhone },

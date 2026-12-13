@@ -369,7 +369,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       </div>
 
       {/* Input Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Resume Upload / Paste */}
         <div className="bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -479,7 +479,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
                   <span>{isParsingJdFile ? 'Parsing...' : 'Upload JD File'}</span>
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-1 md:grid-cols-3 gap-2">
                 <input
                   type="text"
                   value={companyInput}
@@ -640,7 +640,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
       {result && (
         <div className="space-y-6">
           {/* Top Metrics Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-[#111111] border border-white/10 rounded-2xl p-5">
               <div className="text-xs font-mono text-neutral-400 uppercase">ATS / JD Skill Match</div>
               <div className="flex items-baseline gap-3 mt-2">
@@ -708,7 +708,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
           </div>
 
           {/* Detailed Breakdown */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-1 md:grid-cols-3 gap-6">
             {/* Matched & Missing Skills */}
             <div className="lg:col-span-2 bg-[#111111] border border-white/10 rounded-2xl p-5 space-y-5">
               <div>
@@ -832,7 +832,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
             </button>
           </div>
           {savedNotice && <p className="text-xs text-emerald-400">{savedNotice}</p>}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <label className="space-y-1 text-neutral-400">
               <span>Candidate Name</span>
               <input
@@ -870,7 +870,7 @@ export const ResumeCheckerPage: React.FC<ResumeCheckerPageProps> = ({
               className="w-full bg-[#0A0A0A] border border-white/10 rounded-lg px-3 py-2 text-white font-mono"
             />
           </label>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1 text-neutral-400">
               <span>Education Summary</span>
               <textarea

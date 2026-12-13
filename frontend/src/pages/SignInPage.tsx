@@ -194,7 +194,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
 
         {/* Right Panel: Sign In / New User Registration Form */}
         <div className="lg:col-span-7 bg-[#0A0A0A] border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col justify-center shadow-2xl">
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#141414] border border-white/10 mb-6 text-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#141414] border border-white/10 mb-6 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -240,7 +240,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-1 lg:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-neutral-300 mb-1.5">Full Name</label>
                   <input

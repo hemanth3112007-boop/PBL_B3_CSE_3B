@@ -129,6 +129,29 @@ java -jar target\skillloop-backend-0.0.1-SNAPSHOT.jar
 ```
 *(Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` via environment variables or `src/main/resources/application-postgres.properties`. Demo seeding is automatically disabled under the `postgres` profile.)*
 
+### Quick Start with Docker
+```bash
+git clone <your-repo-url>
+cd PBL_B3_CSE_3B
+
+# Optional: customize secrets/AI settings (works out of the box without editing)
+cp .env.example .env
+
+# Build and start PostgreSQL + SkillLoop AI
+docker compose up --build
+```
+* **Web App:** `http://localhost:8080`
+* **Swagger UI:** `http://localhost:8080/swagger-ui.html` (enabled in Compose via `SKILLLOOP_SWAGGER_ENABLED=true`)
+* **Health Check:** `http://localhost:8080/actuator/health`
+* **Optional local Ollama SLM:** Start with `docker compose --profile ollama up --build` and set `SKILLLOOP_OLLAMA_ENABLED=true` in `.env`.
+
+### Deploy to Render (1-Click Blueprint)
+This repository includes a [`render.yaml`](render.yaml) Blueprint that provisions:
+* A managed PostgreSQL database (`skillloop-db`)
+* The Dockerized web service (`skillloop-app`) built from the root `Dockerfile` with `healthCheckPath: /actuator/health`
+
+To deploy: push the repo to GitHub/GitLab, choose **New → Blueprint** in Render, and select the repository. Render automatically wires `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and generates `SKILLLOOP_JWT_SECRET`. `GEMINI_API_KEY` is optional (`sync: false`)—leaving it blank falls back cleanly to the built-in Java heuristic extraction engine.
+
 ### Run Automated Tests
 ```powershell
 # Backend test suite (38 tests)

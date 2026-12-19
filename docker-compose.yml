@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-skillloop}
+      POSTGRES_USER: ${DB_USER:-skillloop}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-skillloop_dev_pass}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-skillloop} -d ${DB_NAME:-skillloop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-skillloop}
+      DB_USER: ${DB_USER:-skillloop}
+      DB_PASSWORD: ${DB_PASSWORD:-skillloop_dev_pass}
+      SKILLLOOP_JWT_SECRET: ${SKILLLOOP_JWT_SECRET:-dev-only-change-me-in-production-min-32-chars}
+      SKILLLOOP_SWAGGER_ENABLED: ${SKILLLOOP_SWAGGER_ENABLED:-true}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SKILLLOOP_OLLAMA_ENABLED: ${SKILLLOOP_OLLAMA_ENABLED:-false}
+      SKILLLOOP_OLLAMA_URL: ${SKILLLOOP_OLLAMA_URL:-http://ollama:11434/api/chat}
+      SKILLLOOP_OLLAMA_MODEL: ${SKILLLOOP_OLLAMA_MODEL:-skillloop}
+      SKILLLOOP_OLLAMA_TIMEOUT: ${SKILLLOOP_OLLAMA_TIMEOUT:-180}
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+volumes:
+  pgdata:
+  ollama_data:

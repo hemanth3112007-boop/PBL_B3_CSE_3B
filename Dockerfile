@@ -23,5 +23,7 @@ WORKDIR /app
 COPY --from=backend /app/target/skillloop-backend-0.0.1-SNAPSHOT.jar app.jar
 ENV SPRING_PROFILES_ACTIVE=postgres
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+  CMD wget -qO- "http://localhost:${PORT:-8080}/actuator/health" | grep -q '"status":"UP"' || exit 1
 # Most hosts inject $PORT; application.properties already reads server.port=${PORT:8080}
 ENTRYPOINT ["sh", "-c", "java -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1 -jar app.jar"]
